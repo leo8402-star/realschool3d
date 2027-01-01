@@ -348,23 +348,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           vec3 wSharp = -0.145 * sqrt(amp);
           vec3 col = clamp((c0 + (cN + cS + cE + cW) * wSharp) / (1.0 + 4.0 * wSharp), 0.0, 4.0);
 
-          // 2. Fast 4-tap Screen-Space Ambient Occlusion (SSAO) for crisp corner & sill depth
+          // 2. Fast Symmetric-Pair Concavity SSAO (zero dark artifacts on flat tilted floors/walls, crisp corner depth!)
           float ao = 1.0;
-          if (d0 < 28.0) {
-            float rad = clamp(14.0 / max(d0, 1.2), 2.0, 10.0);
-            float occ = 0.0;
+          if (d0 < 26.0) {
+            float rad = clamp(12.0 / max(d0, 1.2), 2.0, 9.0);
             vec2 o1 = vec2( 0.71,  0.71) * uTexel * rad;
             vec2 o2 = vec2(-0.71,  0.71) * uTexel * rad;
-            float d1 = d0 - linDepth(vUv + o1);
-            float d2 = d0 - linDepth(vUv - o1);
-            float d3 = d0 - linDepth(vUv + o2);
-            float d4 = d0 - linDepth(vUv - o2);
-            occ += smoothstep(0.014, 0.16, d1) * smoothstep(0.90, 0.04, abs(d1));
-            occ += smoothstep(0.014, 0.16, d2) * smoothstep(0.90, 0.04, abs(d2));
-            occ += smoothstep(0.014, 0.16, d3) * smoothstep(0.90, 0.04, abs(d3));
-            occ += smoothstep(0.014, 0.16, d4) * smoothstep(0.90, 0.04, abs(d4));
-            float distFade = 1.0 - smoothstep(14.0, 28.0, d0);
-            ao = 1.0 - (occ * 0.25) * 0.44 * distFade;
+            float d1a = linDepth(vUv + o1), d1b = linDepth(vUv - o1);
+            float d2a = linDepth(vUv + o2), d2b = linDepth(vUv - o2);
+            // On any flat tilted floor or wall, (d0 - dA) + (d0 - dB) == 0; only true concave corners are > 0!
+            float c1 = (d0 - d1a) + (d0 - d1b);
+            float c2 = (d0 - d2a) + (d0 - d2b);
+            float w1 = smoothstep(0.95, 0.05, max(abs(d0 - d1a), abs(d0 - d1b)));
+            float w2 = smoothstep(0.95, 0.05, max(abs(d0 - d2a), abs(d0 - d2b)));
+            float occ = smoothstep(0.02, 0.22, c1) * w1 + smoothstep(0.02, 0.22, c2) * w2;
+            float distFade = 1.0 - smoothstep(14.0, 26.0, d0);
+            ao = 1.0 - (occ * 0.5) * 0.34 * distFade;
           }
           col *= ao;
 
@@ -1888,10 +1887,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       roomCeil.rotation.x = Math.PI / 2;
       roomCeil.position.set(0, CEIL_H, sideSign * (roomD / 2));
       grp.add(roomCeil);
-      const roomFloor = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), matWood);
-      roomFloor.rotation.x = -Math.PI / 2;
-      roomFloor.position.set(0, 0.003, sideSign * (roomD / 2));
-      grp.add(roomFloor);
 
       // High-Detail Double Sliding Wooden Door (matching photo-20261231-112409-pmemgr.jpg)
       const doorGrp = new THREE.Group();
@@ -2928,10 +2923,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     addSolidWall(0, 0, 1.4, HALL_W, 'x');
     addBoxCollider(0, 1.6, HALL_W + 0.5, 0.4);
 
-    // Left Wall (-X): Classrooms + Stairwells (4-1 left stairwell includes ascending upper flight!)
+    // Left Wall (-X): Classrooms + Multi-Story Stairwells (4-1 left & 3-1/사랑반 both include ascending upper flights!)
     MAIN_BAYS.forEach((bay, idx) => {
       if (bay.isStair) {
-        addDetailedStairwell(-HALF_W, bay.cz, bay.len, -1, bay.name === '계단');
+        addDetailedStairwell(-HALF_W, bay.cz, bay.len, -1, true);
       } else {
         addClassroomBay(-HALF_W, bay.cz, bay.len, 'z', -1, bay.name);
         // Mount 비상구 sign cleanly centered on the solid mint column between classrooms (never on glass!)
@@ -4018,21 +4013,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
       scheduleNextFrame();
     }
-
-    // Enable shadows selectively: receive on all opaque structures, cast ONLY on major architectural geometry (>0.30m) to avoid shadow-pass bottlenecks!
-    scene.traverse((obj) => {
-      if (!obj.isMesh || !obj.material) return;
-      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-      if (mat && (mat.transparent || mat.isMeshBasicMaterial)) return;
-      obj.receiveShadow = true;
-      if (obj !== mainFloor && obj !== subFloor && obj !== mainCeil && obj.geometry) {
-        if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-        if (obj.geometry.boundingSphere && obj.geometry.boundingSphere.radius > 0.30) {
-          obj.castShadow = true;
-        }
-      }
-    });
-    renderer.shadowMap.needsUpdate = true;
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
