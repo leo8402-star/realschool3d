@@ -3079,8 +3079,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     leftConduit.position.set(-HALF_W + 0.14, 2.66, -MAIN_LEN / 2);
     scene.add(leftConduit);
 
-    // Right Wall (+X): Open Junction (z = +1.4 to -1.4), then Board/Hydrant, Windows, Restrooms, Stairs+Lab, Elevator
-    addBoxCollider(HALF_W + 0.2, (-1.4 - MAIN_LEN) / 2, 0.4, MAIN_LEN - 1.4);
+    // Right Wall (+X): Open East Junction (z = +1.4 to -1.4), Main Wall (-1.4 to -74.0), Open West Junction (-74.0 to -76.8) -> true ㄷ-shape!
+    addBoxCollider(HALF_W + 0.2, (-1.4 - (MAIN_LEN - HALL_W)) / 2, 0.4, MAIN_LEN - 1.4 - HALL_W);
 
     // z = -1.4 to -6.4 (notice board with pinned school notices + 옥내소화전 cabinet + vertical pipe)
     addSolidWall(HALF_W, 0, -3.9, 5.0, 'z');
@@ -3180,7 +3180,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     addDetailedPillarWall(-65.75, 2.7, 2);                   // 중간 벽면 (-64.4 ~ -67.1, 3배 두께)
     addWindowShelfBay(HALF_W, -68.3, 2.4, 'z', 1);           // 계단(3-1) 앞 (-67.1 ~ -69.5)
     addDetailedPillarWall(-70.85, 2.7, 0);                   // 중간 벽면 (-69.5 ~ -72.2, 3배 두께)
-    addWindowShelfBay(HALF_W, -74.5, 4.6, 'z', 1);           // 사랑반 앞 (-72.2 ~ -76.8)
+    addWindowShelfBay(HALF_W, -73.1, 1.8, 'z', 1);           // 사랑반 앞 (-72.2 ~ -74.0, -74.0 ~ -76.8 open to West wing!)
     // 3C1 Fire Door between 3-2 and 3-1
     addFireDoor(-60.8);
 
@@ -3327,6 +3327,59 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       scene.add(fGlint);
     });
 
+    // =========================================================
+    // 7B. WEST PERPENDICULAR WING (x = +1.4 to +7.8, z = -74.0 to -76.8) -> TRUE ㄷ-SHAPE!
+    // =========================================================
+    const WEST_Z = -MAIN_LEN + HALF_W; // -75.4
+    const subFloorW = new THREE.Mesh(new THREE.PlaneGeometry(SUB_LEN, HALL_W), matFloorSub);
+    subFloorW.rotation.x = -Math.PI / 2;
+    subFloorW.position.set(HALF_W + SUB_LEN / 2, 0, WEST_Z);
+    scene.add(subFloorW);
+
+    const subCeilW = new THREE.Mesh(new THREE.PlaneGeometry(SUB_LEN, HALL_W), matCeilingSub);
+    subCeilW.rotation.x = Math.PI / 2;
+    subCeilW.position.set(HALF_W + SUB_LEN / 2, CEIL_H, WEST_Z);
+    scene.add(subCeilW);
+
+    // Outer side (-Z = -76.8): West wing rooms (3F: 역사관, 4F: 영어체험실, 2F: 국악실, 1F: 다사랑꿈터1)
+    addClassroomBay(HALF_W + 1.6, WEST_Z - HALF_W, 3.2, 'x', -1, null);
+    addClassroomBay(HALF_W + 4.8, WEST_Z - HALF_W, 3.2, 'x', -1, null);
+    addBoxCollider(HALF_W + SUB_LEN / 2, WEST_Z - HALF_W - 0.2, SUB_LEN + 0.5, 0.4);
+
+    // Inner courtyard side (+Z = -74.0): Exterior Windows + Wooden Shelves facing courtyard
+    addWindowShelfBay(HALF_W + SUB_LEN / 2, WEST_Z + HALF_W, SUB_LEN, 'x', 1);
+    addBoxCollider(HALF_W + SUB_LEN / 2, WEST_Z + HALF_W + 0.2, SUB_LEN + 0.5, 0.4);
+
+    // West Wing End Wall (x = 7.8): 음악실 / 영어체험실 / 국악실 / PC실
+    addClassroomBay(HALF_W + SUB_LEN, WEST_Z, HALL_W, 'z', 1, null);
+    addBoxCollider(HALF_W + SUB_LEN + 0.2, WEST_Z, 0.4, HALL_W + 0.5);
+
+    // West wing beam & centered LED flat-panel lights
+    const subBeamW = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, HALL_W), matCeilBeam);
+    subBeamW.position.set(HALF_W + 3.2, CEIL_H - 0.12, WEST_Z);
+    scene.add(subBeamW);
+    [HALF_W + 1.6, HALF_W + 4.8].forEach(lx => {
+      const bezel = new THREE.Mesh(SHARED_GEO.ledBezel, matLightBezel);
+      bezel.rotation.y = Math.PI / 2;
+      bezel.position.set(lx, CEIL_H - 0.018, WEST_Z);
+      scene.add(bezel);
+      const led = new THREE.Mesh(SHARED_GEO.ledPanel, matLightPanel);
+      led.rotation.x = Math.PI / 2;
+      led.rotation.z = Math.PI / 2;
+      led.position.set(lx, CEIL_H - 0.036, WEST_Z);
+      scene.add(led);
+      const cGlow = new THREE.Mesh(SHARED_GEO.ceilGlow, matCeilGlow);
+      cGlow.rotation.x = Math.PI / 2;
+      cGlow.rotation.z = Math.PI / 2;
+      cGlow.position.set(lx, CEIL_H - 0.006, WEST_Z);
+      scene.add(cGlow);
+      const fGlint = new THREE.Mesh(SHARED_GEO.floorGlint, matFloorGlint);
+      fGlint.rotation.x = -Math.PI / 2;
+      fGlint.rotation.z = Math.PI / 2;
+      fGlint.position.set(lx, 0.003, WEST_Z);
+      scene.add(fGlint);
+    });
+
     // Photorealistic softly-blurred exterior landscape backdrops (positioned outside all corridors, 3rd-floor horizon alignment)
     const skyRight = new THREE.Mesh(new THREE.PlaneGeometry(140, 28), matSkyRight);
     skyRight.position.set(18, 3.2, -36);
@@ -3444,7 +3497,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       { name: '3-1 (3C1)', x: 0, z: -61.6, yaw: Math.PI / 2 },
       { name: '계단(3-1 옆)', x: 0, z: -68.8, yaw: 0 },
       { name: '사랑반', x: 0, z: -73.6, yaw: 0 },
-      { name: '수직통로(과학실)', x: 4.6, z: 0, yaw: -Math.PI / 2 }
+      { name: '과학실', x: 4.6, z: 0, yaw: -Math.PI / 2 },
+      { name: '음악실', x: 4.6, z: WEST_Z, yaw: -Math.PI / 2 }
     ];
 
     const tpBar = document.getElementById('teleport-bar');
@@ -3617,32 +3671,32 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       4: {
         bays: ['복지지원실', '계단', '5-3', '5-2', '5-1', '5특별실', '교과실2', '6특별실', '체력단련실', '6-2', '6-1', '계단', '교과전담실'],
         lab: '5·6연구실',
-        subLabel: '상담실·제2PC실',
-        subEnd: '제2PC실',
+        subLabel: '상담실·제2PC실', subEnd: '제2PC실',
+        westLabel: '영어체험실', westEnd: '영어체험실',
         opp1: '화장실1', opp2: '화장실2',
         hasUp: false, hasDown: true
       },
       3: {
         bays: ['정보실', '계단', '4-1', '4-2', '4-3', '교과실1', '4특별실', '영어실', '3특별실', '3-2', '3-1', '계단', '사랑반'],
         lab: '3·4연구실',
-        subLabel: '정보·과학자료실',
-        subEnd: '과학실',
+        subLabel: '정보·과학자료실', subEnd: '과학실',
+        westLabel: '역사관·음악실', westEnd: '음악실',
         opp1: '화장실1', opp2: '화장실2',
         hasUp: true, hasDown: true
       },
       2: {
         bays: ['다사랑꿈터4', '계단', '2특별실', '2-2', '2-1', '늘봄지원실', '회의실', '특수 행복반', '1-2', '1-1', '꿈끼배움터', '계단', '교직원휴게실'],
         lab: '1·2연구실',
-        subLabel: '2층 복도',
-        subEnd: '도서실',
+        subLabel: '2층 복도', subEnd: '도서실',
+        westLabel: '국악실', westEnd: '국악실',
         opp1: '화장실1', opp2: '화장실2',
         hasUp: true, hasDown: true
       },
       1: {
         bays: ['조리원휴게실', '계단', '급식실', '급식실', '방송실', '상담실', '교무실', '행정실', '교장실', '보건실', '다사랑꿈터3', '계단', '다사랑꿈터2'],
         lab: '숙직실',
-        subLabel: '보일러·유류창고',
-        subEnd: '급식실',
+        subLabel: '보일러·유류창고', subEnd: '급식실',
+        westLabel: '다사랑꿈터1·PC실', westEnd: 'PC실',
         opp1: '화장실', opp2: '인쇄·문서고',
         hasUp: true, hasDown: false
       }
@@ -3663,6 +3717,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const fd = FLOOR_DATA[currentFloor];
       msctx.clearRect(0, 0, mm.width, mm.height);
 
+      // Main corridor + East wing + West wing = True ㄷ-shape!
       const pTop = worldToMap(-HALF_W, 1.4);
       const pBot = worldToMap(HALF_W, -MAIN_LEN);
       msctx.fillStyle = '#334155';
@@ -3671,6 +3726,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const sLeft = worldToMap(HALF_W, 1.4);
       const sRight = worldToMap(HALF_W + SUB_LEN, -HALF_W);
       msctx.fillRect(sLeft.mx, sLeft.my, sRight.mx - sLeft.mx, sRight.my - sLeft.my);
+
+      const wLeft = worldToMap(HALF_W, WEST_Z + HALF_W);
+      const wRight = worldToMap(HALF_W + SUB_LEN, WEST_Z - HALF_W);
+      msctx.fillRect(wLeft.mx, wLeft.my, wRight.mx - wLeft.mx, wRight.my - wLeft.my);
 
       msctx.font = '9px sans-serif';
       msctx.textAlign = 'right';
@@ -3695,6 +3754,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       msctx.fillText(fd.subLabel, 96, 33);
       msctx.textAlign = 'left';
       msctx.fillText(fd.subEnd, worldToMap(HALF_W + SUB_LEN, 0).mx + 4, worldToMap(HALF_W + SUB_LEN, 0).my + 3);
+
+      // West wing labels (bottom leg of ㄷ-shape)
+      const wMid = worldToMap(HALF_W + SUB_LEN * 0.5, WEST_Z);
+      msctx.fillStyle = '#67e8f9';
+      msctx.textAlign = 'center';
+      msctx.fillText(fd.westLabel, wMid.mx + 4, wMid.my - 10);
+      msctx.textAlign = 'left';
+      msctx.fillText(fd.westEnd, worldToMap(HALF_W + SUB_LEN, WEST_Z).mx + 4, wMid.my + 3);
     }
 
     let lastMmX = 9999, lastMmZ = 9999, lastMmYaw = 9999;
@@ -3802,6 +3869,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         } else if (i === 13) {
           zn.name = fd.subEnd;
           if (tpBtns[i]) tpBtns[i].textContent = fd.subEnd;
+        } else if (i === 14) {
+          zn.name = fd.westEnd;
+          if (tpBtns[i]) tpBtns[i].textContent = fd.westEnd;
         }
       });
 
@@ -4327,12 +4397,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           renderer.shadowMap.autoUpdate = false;
           mainFloor.visible = false;
           subFloor.visible = false;
+          subFloorW.visible = false;
           renderer.clippingPlanes = [floorClipPlane];
           renderer.setRenderTarget(reflRT);
           renderer.render(scene, reflCamera);
           renderer.clippingPlanes = [];
           mainFloor.visible = true;
           subFloor.visible = true;
+          subFloorW.visible = true;
           renderer.shadowMap.autoUpdate = prevAutoUpdate;
         }
 
