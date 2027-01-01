@@ -26,6 +26,19 @@
       user-select: text;
       -webkit-user-select: text;
     }
+    /* Semi-transparent HUD & smooth ON/OFF toggle */
+    body > div.z-20 {
+      opacity: 0.78;
+      transition: opacity 0.22s ease;
+    }
+    body > div.z-20:hover {
+      opacity: 0.96;
+    }
+    body.hud-hidden > div.z-20,
+    body.hud-hidden #crosshair {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased relative overflow-hidden">
@@ -3110,8 +3123,23 @@
   for (let cz = -4.8; cz <= 4.8; cz += 0.96) {
     addBoxMat(mbMatte, 6.96, 0.43, cz, 0.03, 0.80, 0.04, [0.54, 0.38, 0.24, 1]); // cubby vertical dividers
   }
-  // Real photo hallway window view seated flush right above the wooden sill (y = 0.88..2.62, zero white gap!)
-  addTexStatic(7.28, 1.75, 0, 0.05, 1.76, 11.2, texHallwayView, { mat: [0.82, 0, 0, 0.08] });
+  // Crisp 3D Hallway Exterior Windows (replaces blurry low-res photo with real 3D PVC frames, mullions & sunlit sky!)
+  const hwPvc = [0.94, 0.95, 0.96, 1];
+  // Top & bottom PVC window frame rails + upper transom rail along opposite hallway wall (x = 7.28)
+  addBoxMat(mbGloss, 7.26, 0.92,  0, 0.09, 0.06, 11.2, hwPvc);
+  addBoxMat(mbGloss, 7.26, 2.58,  0, 0.09, 0.06, 11.2, hwPvc);
+  addBoxMat(mbGloss, 7.26, 2.18,  0, 0.07, 0.045, 11.2, hwPvc);
+  // Crisp structural white wall pillars between window bays + vertical PVC window mullions
+  for (const pz of [-5.5, -1.85, 1.85, 5.5]) {
+    addBoxMat(mbMatte, 7.28, 1.75, pz, 0.14, 1.76, 0.34, hwWhiteCol);
+  }
+  for (let mz = -4.6; mz <= 4.6; mz += 0.92) {
+    if (Math.abs(Math.abs(mz) - 1.85) < 0.25) continue;
+    addBoxMat(mbGloss, 7.26, 1.75, mz, 0.06, 1.66, 0.048, hwPvc);
+  }
+  // Crisp translucent window glass + high-resolution bright sky & clouds behind windows
+  addBoxMat(mbGlass, 7.29, 1.75, 0, 0.015, 1.64, 11.0, [0.86, 0.93, 0.98, 0.22]);
+  addTexStatic(8.65, 1.95, 0, 0.06, 4.2, 18.0, texSkyDay, { emissive: 2, mat: [1, 0, 0, 0] });
   // Extended hallway walls beyond the window bay (-Z and +Z) so looking down the corridor has realistic depth
   for (const ez of [-8.2, 8.2]) {
     addBoxMat(mbMatte, 7.32, 1.98, ez, 0.10, 1.46, 5.4, hwWhiteCol);
@@ -3243,9 +3271,9 @@
     // Core classroom fixtures (spacious 9.5m depth proportions!)
     createMovable('lectern', 0.22, -3.33, 0);
     createMovable('officeChair', -2.75, -3.74, 0.25);
-    createMovable('bin', 4.16, 2.75, -Math.PI/2, { tex: texBinGreen, label: '초록 분리수거함' });
-    createMovable('bin', 4.16, 3.13, -Math.PI/2, { tex: texBinOrange, label: '주황 분리수거함' });
-    createMovable('bin', 4.16, 3.51, -Math.PI/2, { tex: texBinBlue, label: '파랑 분리수거함' });
+    createMovable('bin', 4.14, 1.90, -Math.PI/2, { tex: texBinGreen, label: '초록 분리수거함' });
+    createMovable('bin', 4.14, 2.22, -Math.PI/2, { tex: texBinOrange, label: '주황 분리수거함' });
+    createMovable('bin', 4.14, 2.54, -Math.PI/2, { tex: texBinBlue, label: '파랑 분리수거함' });
 
     // Front-wall & side interactive fixtures (Tablet Charging Cabinet + Air Purifier!)
     createMovable('blueBoard', -0.82, -4.16, 0);
@@ -4165,6 +4193,13 @@
       }
       if (bestDoor) toggleCorridorDoor(bestDoor);
     }
+    else if (e.code === 'KeyH' && !e.repeat) {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'TOGGLE_HUD' }, '*');
+      } else {
+        document.body.classList.toggle('hud-hidden');
+      }
+    }
     else if (e.code === 'KeyV') setMode(mode === 'walk' ? 'orbit' : 'walk');
     else if (e.code === 'KeyB') setBlindsTarget(blindsTarget < 0.5 ? 1.0 : 0.0);
     else if (e.code === 'Delete' || e.code === 'Backspace') {
@@ -4613,6 +4648,8 @@
         shadowDirty = true;
         scheduleNextFrame();
       }
+    } else if (msg.type === 'SET_HUD_VISIBLE') {
+      document.body.classList.toggle('hud-hidden', !msg.visible);
     } else if (msg.type === 'SYNC_MOOD' && MOODS[msg.mood]) {
       currentMood = msg.mood;
       const ms = document.getElementById('moodSelect');
