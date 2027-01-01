@@ -70,24 +70,30 @@
     .mood-btn:hover { background: rgba(255,255,255,0.18); }
     .mood-btn.active { background: #06b6d4; color: #082f49; border-color: #67e8f9; font-weight: 700; }
 
-    /* Minimap */
+    /* Minimap (compact & ultra-translucent) */
     #minimap-wrap {
-      position: fixed; top: 14px; right: 14px; z-index: 20;
-      background: rgba(15, 23, 42, 0.54);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 12px; padding: 10px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
-      transition: opacity 0.2s ease;
+      position: fixed; top: 12px; right: 12px; z-index: 20;
+      background: rgba(15, 23, 42, 0.26);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px; padding: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.16);
+      opacity: 0.72;
+      transition: opacity 0.2s ease, background 0.2s ease;
+    }
+    #minimap-wrap:hover {
+      opacity: 0.96;
+      background: rgba(15, 23, 42, 0.48);
     }
     #minimap-header {
       display: flex; justify-content: space-between; align-items: center;
-      font-size: 12px; font-weight: 600; color: #e2e8f0; margin-bottom: 6px;
+      font-size: 10.5px; font-weight: 600; color: rgba(226, 232, 240, 0.9); margin-bottom: 4px;
     }
-    #minimap-header span { font-size: 10px; color: #94a3b8; font-weight: 400; }
+    #minimap-header span { font-size: 9px; color: rgba(148, 163, 184, 0.85); font-weight: 400; }
     #minimap {
-      display: block; background: rgba(11, 18, 32, 0.72);
-      border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+      display: block; width: 138px; height: 225px;
+      background: rgba(11, 18, 32, 0.30);
+      border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);
       cursor: crosshair;
     }
 
@@ -2717,16 +2723,28 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           upGrp.add(art);
         });
       
-        // Clean 4F solid floor slab sealing the up-side opening (NO ascending stairs on 4F!)
-        const cap4F = new THREE.Mesh(new THREE.BoxGeometry(depth - landingLen, 0.14, flightW + 0.04), matFloorSub);
-        cap4F.position.set(cx + dirSign * (landingLen + (depth - landingLen) / 2), -0.07, upCenterZ);
-        upCapGrp.add(cap4F);
-        const cap4FGuard = new THREE.Mesh(new THREE.BoxGeometry(depth - landingLen - 0.2, 0.88, 0.05), matWallYellow);
-        cap4FGuard.position.set(cx + dirSign * (landingLen + (depth - landingLen) / 2), 0.44, cz + 0.01);
-        upCapGrp.add(cap4FGuard);
-        const cap4FCeil = new THREE.Mesh(new THREE.BoxGeometry(depth, 0.14, w), matCeiling);
-        cap4FCeil.position.set(cx + dirSign * (depth / 2), CEIL_H, cz);
-        upCapGrp.add(cap4FCeil);
+        // 4F Roof-Access Safety Gate (keeps ascending stairs visible, clearly blocks access to rooftop!)
+        const gateX = cx + dirSign * (landingLen + 0.08);
+        const gatePostL = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.02, 8), matStainless);
+        gatePostL.position.set(gateX, 0.51, upCenterZ - flightW * 0.44);
+        upCapGrp.add(gatePostL);
+        const gatePostR = gatePostL.clone();
+        gatePostR.position.z = upCenterZ + flightW * 0.44;
+        upCapGrp.add(gatePostR);
+        const barMatRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.15 });
+        const gateBarTop = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.055, flightW * 0.90), barMatRed);
+        gateBarTop.position.set(gateX, 0.92, upCenterZ);
+        upCapGrp.add(gateBarTop);
+        const gateBarMid = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.04, flightW * 0.90), matStainless);
+        gateBarMid.position.set(gateX, 0.54, upCenterZ);
+        upCapGrp.add(gateBarMid);
+        const roofSignMat = new THREE.MeshStandardMaterial({
+          map: createSignTexture('옥상 출입금지', '관계자 외 출입통제', '#fef2f2', '#b91c1c'),
+          roughness: 0.32
+        });
+        const roofSign = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.24, 0.56), roofSignMat);
+        roofSign.position.set(gateX, 0.74, upCenterZ);
+        upCapGrp.add(roofSign);
         upCapGrp.visible = false;
       } else {
         // Framed watercolor artworks below landing window for down-only stairwells
@@ -3578,8 +3596,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     mm.addEventListener('click', (e) => {
       const rect = mm.getBoundingClientRect();
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
+      const cx = (e.clientX - rect.left) * (mm.width / rect.width);
+      const cy = (e.clientY - rect.top) * (mm.height / rect.height);
       const wx = (cx - 50) / 8.2;
       const wz = -((cy - 15) / 3.74);
       if (!checkCollision(wx, wz)) {
@@ -3597,7 +3615,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     let currentFloor = 3;
     const FLOOR_DATA = {
       4: {
-        bays: ['복지지원실', '계단(동편)', '5-3', '5-2', '5-1', '5특별실', '교과실2', '6특별실', '체력단련실', '6-2', '6-1', '계단(서편)', '교과전담실'],
+        bays: ['복지지원실', '계단', '5-3', '5-2', '5-1', '5특별실', '교과실2', '6특별실', '체력단련실', '6-2', '6-1', '계단', '교과전담실'],
         lab: '5·6연구실',
         subLabel: '상담실·제2PC실',
         subEnd: '제2PC실',
@@ -3605,7 +3623,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         hasUp: false, hasDown: true
       },
       3: {
-        bays: ['정보실', '계단(동편)', '4-1', '4-2', '4-3', '교과실1', '4특별실', '영어실', '3특별실', '3-2', '3-1', '계단(서편)', '사랑반'],
+        bays: ['정보실', '계단', '4-1', '4-2', '4-3', '교과실1', '4특별실', '영어실', '3특별실', '3-2', '3-1', '계단', '사랑반'],
         lab: '3·4연구실',
         subLabel: '정보·과학자료실',
         subEnd: '과학실',
@@ -3613,15 +3631,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         hasUp: true, hasDown: true
       },
       2: {
-        bays: ['다사랑꿈터4', '계단(동편)', '2특별실', '2-2', '2-1', '늘봄지원실', '회의실', '특수 행복반', '1-2', '1-1', '꿈끼배움터', '계단(서편)', '교직원휴게실'],
+        bays: ['다사랑꿈터4', '계단', '2특별실', '2-2', '2-1', '늘봄지원실', '회의실', '특수 행복반', '1-2', '1-1', '꿈끼배움터', '계단', '교직원휴게실'],
         lab: '1·2연구실',
-        subLabel: '2층 동편 복도',
+        subLabel: '2층 복도',
         subEnd: '도서실',
         opp1: '화장실1', opp2: '화장실2',
         hasUp: true, hasDown: true
       },
       1: {
-        bays: ['조리원휴게실', '계단(동편)', '급식실(동)', '급식실(서)', '방송실', '상담실', '교무실', '행정실', '교장실', '보건실', '다사랑꿈터3', '계단(서편)', '다사랑꿈터2'],
+        bays: ['조리원휴게실', '계단', '급식실', '급식실', '방송실', '상담실', '교무실', '행정실', '교장실', '보건실', '다사랑꿈터3', '계단', '다사랑꿈터2'],
         lab: '숙직실',
         subLabel: '보일러·유류창고',
         subEnd: '급식실',
@@ -3739,13 +3757,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         btn.classList.toggle('active', Number(btn.dataset.floor) === f);
       });
 
-      // 2. Apply EXACT 1F / 4F stairwell direction rules!
+      // 2. Apply 1F / 4F stairwell rules:
       //    1F: NO descending stairs (downGrp hidden, downCapGrp seals floor)
-      //    4F: NO ascending stairs  (upGrp hidden, upCapGrp seals ceiling/floor)
+      //    4F: Ascending stairs remain visible, blocked by 옥상 출입금지 safety barrier (upCapGrp) & no 5F button!
       (window.__stairwells || []).forEach(st => {
         st.downGrp.visible = fd.hasDown;
         st.downCapGrp.visible = !fd.hasDown;
-        st.upGrp.visible = fd.hasUp;
+        st.upGrp.visible = true;
         st.upCapGrp.visible = !fd.hasUp;
       });
 
@@ -3783,7 +3801,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (tpBtns[i]) tpBtns[i].textContent = fd.bays[i];
         } else if (i === 13) {
           zn.name = fd.subEnd;
-          if (tpBtns[i]) tpBtns[i].textContent = `동편(${fd.subEnd})`;
+          if (tpBtns[i]) tpBtns[i].textContent = fd.subEnd;
         }
       });
 
@@ -4059,11 +4077,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const fd = FLOOR_DATA[currentFloor];
       if (stairUpBtn) {
         stairUpBtn.style.display = fd.hasUp ? 'inline-flex' : 'none';
-        if (fd.hasUp) stairUpBtn.textContent = `▲ ${currentFloor + 1}층 (${best.name})`;
+        if (fd.hasUp) stairUpBtn.textContent = `▲ ${currentFloor + 1}층`;
       }
       if (stairDownBtn) {
         stairDownBtn.style.display = fd.hasDown ? 'inline-flex' : 'none';
-        if (fd.hasDown) stairDownBtn.textContent = `▼ ${currentFloor - 1}층 (${best.name})`;
+        if (fd.hasDown) stairDownBtn.textContent = `▼ ${currentFloor - 1}층`;
       }
       stairPromptEl.style.display = 'flex';
       stairPromptEl.style.left = sx.toFixed(1) + 'px';
