@@ -1489,8 +1489,8 @@
     ctx.fillRect(0, h - woodBot - 8, w, woodBot + 8);
   }, false);
 
-  // Ultra-HD 1536x1024 Official Framed Taegeukgi (대한민국 국기법 3:2 공식 작도 비율 + 원목·금테 액자)
-  const texFlag = makeCanvasTex(1536, 1024, (ctx, W, H) => {
+  // Crisp & Lightweight 512x340 Official Framed Taegeukgi (대한민국 국기법 3:2 공식 비율)
+  const texFlag = makeCanvasTex(512, 340, (ctx, W, H) => {
     // 1. Dark walnut wooden outer frame with subtle bevel
     const fGrad = ctx.createLinearGradient(0, 0, W, H);
     fGrad.addColorStop(0, '#4a301e');
@@ -1499,16 +1499,16 @@
     ctx.fillStyle = fGrad;
     ctx.fillRect(0, 0, W, H);
 
-    const frame = 44;
+    const frame = 15;
     // Outer bevel highlight & shadow
     ctx.strokeStyle = 'rgba(255,228,196,0.22)';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, W - 12, H - 12);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
 
     // Thin gold inner fillet around flag mat
     ctx.strokeStyle = '#c8a252';
-    ctx.lineWidth = 7;
-    ctx.strokeRect(frame - 6, frame - 6, W - (frame - 6) * 2, H - (frame - 6) * 2);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(frame - 2, frame - 2, W - (frame - 2) * 2, H - (frame - 2) * 2);
 
     // 2. Crisp white flag canvas (exact 3:2 ratio inside frame)
     const fx = frame, fy = frame;
