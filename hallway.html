@@ -187,7 +187,7 @@
     </div>
     <div class="hud-card" id="controls-hint">
       <div><span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> / <span class="kbd">↑↓←→</span> 이동 &nbsp;|&nbsp; <span class="kbd">Shift</span> 달리기 &nbsp;|&nbsp; <span class="kbd">Space</span> 점프</div>
-      <div><span class="kbd">마우스</span> 드래그 둘러보기 &nbsp;|&nbsp; <span class="kbd">E</span> 4-1 문 열기/닫기 &nbsp;|&nbsp; <span class="kbd">H</span> UI 숨김</div>
+      <div><span class="kbd">마우스</span> 드래그 둘러보기 &nbsp;|&nbsp; <span class="kbd">E</span> 교실 문 열기/닫기 &nbsp;|&nbsp; <span class="kbd">H</span> UI 숨김</div>
     </div>
   </div>
 
@@ -1849,12 +1849,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       });
 
       const notice = new THREE.Mesh(SHARED_GEO.doorNotice, matNoticePaper);
-      if (label === '4-1') {
+      const ENTERABLE_ROOMS = new Set(['4-1', '4-2', '4-3', '교과실1', '특별실4', '교과실2', '특별실3', '3-2', '3-1']);
+      if (label && ENTERABLE_ROOMS.has(label)) {
         notice.position.set(0.04, 1.28, -sideSign * 0.028);
         if (sideSign > 0) notice.rotation.y = Math.PI;
         bayLeaves[0].add(notice);
-        // Register interactive 4-1 classroom sliding door for seamless classroom<->hallway walkthrough
-        window.__door41 = {
+        if (!window.__classroomDoors) window.__classroomDoors = [];
+        window.__classroomDoors.push({
+          id: label,
           doorGrp,
           leaf0: bayLeaves[0],
           leaf1: bayLeaves[1],
@@ -1863,10 +1865,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           baseX1:  leafW / 2,
           open: 0.0,
           target: 0.0,
-          doorCenterZ: cz - doorOffset,        // -10.85
-          openingCenterZ: cz - doorOffset + leafW * 0.5, // -10.40 (open left-leaf doorway)
-          worldX: cx                           // -HALF_W (-1.4)
-        };
+          doorCenterZ: cz - doorOffset,
+          openingCenterZ: cz - doorOffset + leafW * 0.5,
+          worldX: cx
+        });
       } else {
         notice.position.set(-leafW * 0.45, 1.28, -sideSign * 0.046);
         if (sideSign > 0) notice.rotation.y = Math.PI;
@@ -3283,10 +3285,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
       }
       if (e.code === 'KeyE' && !e.repeat && overlay.classList.contains('hidden')) {
-        if (window.__door41) {
-          const dist = Math.hypot(camera.position.x - window.__door41.worldX, camera.position.z - window.__door41.openingCenterZ);
-          if (dist < 4.5) toggleDoor41();
-        }
+        const nearest = findNearestClassroomDoor(4.5);
+        if (nearest) toggleClassroomDoor(nearest);
       }
       if (e.code === 'KeyH' && overlay.classList.contains('hidden')) {
         document.body.classList.toggle('hud-hidden');
@@ -3296,12 +3296,21 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     function checkCollision(nx, nz) {
       const r = 0.34;
-      const d41 = window.__door41;
-      const inOpen41Door = d41 && d41.open > 0.60 && nx < -HALF_W + 0.45 && nx > -HALF_W - 0.85 && nz > -11.35 && nz < -9.75;
+      const doors = window.__classroomDoors || [];
+      let inOpenDoor = false;
+      if (nx < -HALF_W + 0.45 && nx > -HALF_W - 0.85) {
+        for (let j = 0; j < doors.length; j++) {
+          const d = doors[j];
+          if (d.open > 0.60 && Math.abs(nz - d.openingCenterZ) < 0.72) {
+            inOpenDoor = true;
+            break;
+          }
+        }
+      }
       for (let i = 0; i < colliders.length; i++) {
         const c = colliders[i];
-        // Allow walking straight through the open 4-1 classroom doorway!
-        if (inOpen41Door && c.maxX <= -HALF_W + 0.05) continue;
+        // Allow walking straight through any open classroom doorway!
+        if (inOpenDoor && c.maxX <= -HALF_W + 0.05) continue;
         if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
           return true;
         }
@@ -3430,15 +3439,27 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     });
 
     // =========================================================
-    // 13. 4-1 SLIDING DOOR, SOUND, 3D PROMPT & CLASSROOM BRIDGE
+    // 13. ALL-CLASSROOM SLIDING DOORS, SOUND, 3D PROMPT & BRIDGE
     // =========================================================
     let sceneActive = (window.parent === window);
     let rafScheduled = false;
     let isEnteringClassroom = false;
     let exitFromClassroomGlide = null; // { t, dur, sx, ex, z, yaw }
-    let walkIntoClassroomAnim = null;  // { t, dur, sx, sz, syaw, eyaw, spitch }
+    let walkIntoClassroomAnim = null;  // { doorObj, t, dur, sx, sz, syaw, eyaw, spitch }
+    let activePromptDoor = null;
     let lastExitedDoor = 'front';
     let hwAudioCtx = null;
+
+    function findNearestClassroomDoor(maxDist) {
+      const doors = window.__classroomDoors || [];
+      let best = null, bestDist = maxDist;
+      for (let i = 0; i < doors.length; i++) {
+        const d = doors[i];
+        const dist = Math.hypot(camera.position.x - d.worldX, camera.position.z - d.openingCenterZ);
+        if (dist < bestDist) { bestDist = dist; best = d; }
+      }
+      return best;
+    }
 
     function playDoorSlideSound(opening) {
       try {
@@ -3465,16 +3486,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       } catch (_) {}
     }
 
-    function toggleDoor41(forceTarget) {
-      const d = window.__door41;
-      if (!d) return;
-      const next = typeof forceTarget === 'number' ? forceTarget : (d.target < 0.5 ? 1.0 : 0.0);
-      if (Math.abs(next - d.target) < 0.01) return;
-      d.target = next;
+    function toggleClassroomDoor(doorObj, forceTarget) {
+      if (!doorObj) return;
+      const next = typeof forceTarget === 'number' ? forceTarget : (doorObj.target < 0.5 ? 1.0 : 0.0);
+      if (Math.abs(next - doorObj.target) < 0.01) return;
+      doorObj.target = next;
       playDoorSlideSound(next > 0.5);
     }
 
-    function triggerEnterClassroom() {
+    function triggerEnterClassroom(roomId) {
       if (isEnteringClassroom) return;
       isEnteringClassroom = true;
       for (const k in keys) keys[k] = false;
@@ -3482,21 +3502,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({
           type: 'ENTER_CLASSROOM',
+          room: roomId || '4-1',
           door: lastExitedDoor || 'front',
           mood: currentMood
         }, '*');
       }
     }
 
-    function startAutoWalkInto41() {
-      const d = window.__door41;
-      if (!d || isEnteringClassroom) return;
-      if (d.target < 0.5) toggleDoor41(1.0);
-      const targetYaw = Math.PI * 0.5; // Facing -X into 4-1
+    function startAutoWalkIntoRoom(doorObj) {
+      if (!doorObj || isEnteringClassroom) return;
+      if (doorObj.target < 0.5) toggleClassroomDoor(doorObj, 1.0);
+      const targetYaw = Math.PI * 0.5; // Facing -X into classroom
       let dyaw = targetYaw - yaw;
       while (dyaw > Math.PI) dyaw -= Math.PI * 2;
       while (dyaw < -Math.PI) dyaw += Math.PI * 2;
       walkIntoClassroomAnim = {
+        doorObj,
         t: 0, dur: 0.46,
         sx: camera.position.x,
         sz: camera.position.z,
@@ -3509,16 +3530,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const doorRaycaster = new THREE.Raycaster();
     const doorNDC = new THREE.Vector2();
     function handleHallwayClick(clientX, clientY) {
-      const d = window.__door41;
-      if (!d || !d.doorGrp) return;
+      const doors = window.__classroomDoors || [];
+      if (doors.length === 0) return;
       const rect = renderer.domElement.getBoundingClientRect();
       doorNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       doorNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       doorRaycaster.setFromCamera(doorNDC, camera);
-      const hits = doorRaycaster.intersectObject(d.doorGrp, true);
-      if (hits.length > 0 && hits[0].distance < 7.5) {
-        toggleDoor41();
+      let bestDoor = null, bestDist = 7.5;
+      for (let i = 0; i < doors.length; i++) {
+        const d = doors[i];
+        if (Math.abs(camera.position.z - d.doorCenterZ) > 9.0) continue;
+        const hits = doorRaycaster.intersectObject(d.doorGrp, true);
+        if (hits.length > 0 && hits[0].distance < bestDist) {
+          bestDist = hits[0].distance;
+          bestDoor = d;
+        }
       }
+      if (bestDoor) toggleClassroomDoor(bestDoor);
     }
 
     const door41PromptEl = document.getElementById('door41-prompt');
@@ -3529,52 +3557,55 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       door41MainBtn.addEventListener('mousedown', (e) => e.stopPropagation());
       door41MainBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const d = window.__door41;
-        if (!d) return;
-        if (d.open > 0.62) startAutoWalkInto41();
-        else toggleDoor41(1.0);
+        if (!activePromptDoor) return;
+        if (activePromptDoor.open > 0.62) startAutoWalkIntoRoom(activePromptDoor);
+        else toggleClassroomDoor(activePromptDoor, 1.0);
       });
     }
     if (door41CloseBtn) {
       door41CloseBtn.addEventListener('mousedown', (e) => e.stopPropagation());
       door41CloseBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        toggleDoor41(0.0);
+        if (activePromptDoor) toggleClassroomDoor(activePromptDoor, 0.0);
       });
     }
 
-    const door41Anchor = new THREE.Vector3();
-    function updateDoor41Prompt() {
-      const d = window.__door41;
-      if (!d || !door41PromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
+    const doorPromptAnchor = new THREE.Vector3();
+    function updateClassroomDoorPrompt() {
+      if (!door41PromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
         if (door41PromptEl) door41PromptEl.style.display = 'none';
+        activePromptDoor = null;
         return;
       }
-      const dist = Math.hypot(camera.position.x - d.worldX, camera.position.z - d.openingCenterZ);
-      if (dist > 6.8) {
+      const d = findNearestClassroomDoor(6.8);
+      if (!d) {
         door41PromptEl.style.display = 'none';
+        activePromptDoor = null;
         return;
       }
-      door41Anchor.set(d.worldX + 0.16, 1.48, d.openingCenterZ);
-      door41Anchor.project(camera);
-      if (door41Anchor.z < -1 || door41Anchor.z > 1) {
+      doorPromptAnchor.set(d.worldX + 0.16, 1.48, d.openingCenterZ);
+      doorPromptAnchor.project(camera);
+      if (doorPromptAnchor.z < -1 || doorPromptAnchor.z > 1) {
         door41PromptEl.style.display = 'none';
+        activePromptDoor = null;
         return;
       }
-      const sx = (door41Anchor.x * 0.5 + 0.5) * window.innerWidth;
-      const sy = (-door41Anchor.y * 0.5 + 0.5) * window.innerHeight;
+      const sx = (doorPromptAnchor.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-doorPromptAnchor.y * 0.5 + 0.5) * window.innerHeight;
       if (sx < 80 || sx > window.innerWidth - 80 || sy < 70 || sy > window.innerHeight - 80) {
         door41PromptEl.style.display = 'none';
+        activePromptDoor = null;
         return;
       }
+      activePromptDoor = d;
       const isOpen = d.open > 0.55;
       if (isOpen) {
-        door41BtnText.textContent = '4-1 교실로 들어가기';
+        door41BtnText.textContent = `${d.id} 교실로 들어가기`;
         door41MainBtn.firstElementChild.textContent = '🏫';
         door41MainBtn.classList.add('is-open');
         door41CloseBtn.style.display = 'inline-block';
       } else {
-        door41BtnText.textContent = '4-1 문 열기 [E]';
+        door41BtnText.textContent = `${d.id} 문 열기 [E]`;
         door41MainBtn.firstElementChild.textContent = '🚪';
         door41MainBtn.classList.remove('is-open');
         door41CloseBtn.style.display = 'none';
@@ -3622,7 +3653,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           setMood(msg.mood);
           window.__suppressMoodSync = false;
         }
-        const d = window.__door41;
+        const doors = window.__classroomDoors || [];
+        const roomId = msg.room || '4-1';
+        const d = doors.find(x => x.id === roomId) || doors[0];
         if (d) {
           d.open = 1.0;
           d.target = 1.0;
@@ -3667,13 +3700,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const dt = Math.min(clock.getDelta(), 0.05);
       frameCount++;
 
-      // Smoothly animate 4-1 sliding door leaf along its twin track
-      const d41 = window.__door41;
-      if (d41 && Math.abs(d41.target - d41.open) > 0.0008) {
-        d41.open += (d41.target - d41.open) * Math.min(1, dt * 7.2);
-        if (Math.abs(d41.target - d41.open) <= 0.001) d41.open = d41.target;
-        d41.leaf0.position.x = d41.baseX0 + d41.leafW * 0.90 * d41.open;
-        reflDirty = true;
+      // Smoothly animate all enterable classroom sliding doors along their twin tracks
+      const doors = window.__classroomDoors || [];
+      for (let i = 0; i < doors.length; i++) {
+        const d = doors[i];
+        if (Math.abs(d.target - d.open) > 0.0008) {
+          d.open += (d.target - d.open) * Math.min(1, dt * 7.2);
+          if (Math.abs(d.target - d.open) <= 0.001) d.open = d.target;
+          d.leaf0.position.x = d.baseX0 + d.leafW * 0.90 * d.open;
+          reflDirty = true;
+        }
       }
 
       if (exitFromClassroomGlide) {
@@ -3689,14 +3725,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         walkIntoClassroomAnim.t += dt;
         const p = Math.min(1, walkIntoClassroomAnim.t / walkIntoClassroomAnim.dur);
         const ease = p * p * (3 - 2 * p);
-        const targetZ = d41 ? d41.openingCenterZ : -10.40;
+        const dTarget = walkIntoClassroomAnim.doorObj;
+        const targetZ = dTarget ? dTarget.openingCenterZ : -10.40;
         camera.position.x = walkIntoClassroomAnim.sx + ((-HALF_W - 0.14) - walkIntoClassroomAnim.sx) * ease;
         camera.position.z = walkIntoClassroomAnim.sz + (targetZ - walkIntoClassroomAnim.sz) * ease;
         yaw = walkIntoClassroomAnim.syaw + (walkIntoClassroomAnim.eyaw - walkIntoClassroomAnim.syaw) * ease;
         pitch = walkIntoClassroomAnim.spitch * (1 - ease);
         if (p >= 1) {
+          const roomId = dTarget ? dTarget.id : '4-1';
           walkIntoClassroomAnim = null;
-          triggerEnterClassroom();
+          triggerEnterClassroom(roomId);
         }
       } else {
         tmpForward.set(0, 0, -1).applyAxisAngle(yAxis, yaw);
@@ -3739,11 +3777,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             bobOffset += (0 - bobOffset) * 0.14;
           }
           updateLocationHUD();
-          // Detect physical walk-in through open 4-1 doorway!
-          if (d41 && d41.open > 0.60 && !isEnteringClassroom &&
-              camera.position.x < -HALF_W - 0.04 &&
-              camera.position.z > -11.35 && camera.position.z < -9.75) {
-            triggerEnterClassroom();
+          // Detect physical walk-in through ANY open classroom doorway!
+          if (!isEnteringClassroom && camera.position.x < -HALF_W - 0.04) {
+            for (let i = 0; i < doors.length; i++) {
+              const d = doors[i];
+              if (d.open > 0.60 && Math.abs(camera.position.z - d.openingCenterZ) < 0.72) {
+                triggerEnterClassroom(d.id);
+                break;
+              }
+            }
           }
         } else {
           bobOffset += (0 - bobOffset) * 0.14;
@@ -3769,7 +3811,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       followLightB.position.set(0, CEIL_H - 0.28, camera.position.z - 12);
 
       drawMinimap();
-      updateDoor41Prompt();
+      updateClassroomDoorPrompt();
 
       if (ultraMode) {
         // 1. Keep 1024px PCFSoft directional shadow frustum centered on player's corridor zone (4m snapped to eliminate stutter)

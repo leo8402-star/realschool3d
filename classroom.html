@@ -61,7 +61,7 @@
   <div class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
     <div class="pointer-events-auto flex items-center gap-2 bg-[var(--card)]/85 backdrop-blur-md border border-[var(--border)] rounded-xl px-3 py-2 shadow-lg">
       <span class="inline-block w-2.5 h-2.5 rounded-full bg-[var(--success)]"></span>
-      <span class="font-semibold text-sm">4학년 1반 3D 교실</span>
+      <span id="roomTitleText" class="font-semibold text-sm">4학년 1반 3D 교실</span>
       <span class="hidden xl:inline text-xs text-[var(--muted-foreground)] border-l border-[var(--border)] pl-2">
         실사 텍스처 · SSAO · 소프트 그림자 · 물리 밀기
       </span>
@@ -1500,6 +1500,101 @@
   const texCardboard   = loadPhotoTex('cardboard',   [180, 146, 108, 255], false);
   const texHallwayView = loadPhotoTex('hallwayView', [220, 232, 242, 255], false);
 
+  // Powered-off sleek dark TV screen for non-4-1 classrooms
+  const texTVOff = makeCanvasTex(512, 288, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#181c22');
+    g.addColorStop(0.45, '#0f1216');
+    g.addColorStop(1, '#151920');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.12, 0); ctx.lineTo(w * 0.36, 0);
+    ctx.lineTo(w * 0.16, h); ctx.lineTo(0, h);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.75)';
+    ctx.beginPath(); ctx.arc(w - 18, h - 14, 3.2, 0, Math.PI * 2); ctx.fill();
+  }, false);
+
+  function formatRoomTitle(roomId) {
+    if (!roomId) return '4학년 1반';
+    const m = /^(\d+)-(\d+)$/.exec(roomId);
+    if (m) return `${m[1]}학년 ${m[2]}반`;
+    return roomId.replace(/(\D)(\d)/g, '$1 $2');
+  }
+
+  const genericBoardCache = new Map();
+  function getGenericFrontBoardTex(roomId) {
+    if (genericBoardCache.has(roomId)) return genericBoardCache.get(roomId);
+    const label = formatRoomTitle(roomId);
+    const tex = makeCanvasTex(2048, 512, (ctx, W, H) => {
+      const splitX = Math.round(W * 0.72);
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#1e4a38');
+      bg.addColorStop(0.5, '#1b4333');
+      bg.addColorStop(1, '#173a2c');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, splitX, H);
+
+      for (let i = 0; i < 4200; i++) {
+        const rx = ((i * 2654435761 + 17) >>> 0) % splitX;
+        const ry = ((i * 2246822519 + 53) >>> 0) % H;
+        ctx.fillStyle = (i & 1) ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.035)';
+        ctx.fillRect(rx, ry, 2, 2);
+      }
+      for (let k = 0; k < 4; k++) {
+        const cx = splitX * (0.18 + 0.22 * k), cy = H * (0.35 + (k % 2) * 0.25);
+        const rg = ctx.createRadialGradient(cx, cy, 12, cx, cy, 210);
+        rg.addColorStop(0, 'rgba(225,244,234,0.045)');
+        rg.addColorStop(1, 'rgba(225,244,234,0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, splitX, H);
+      }
+
+      // Crisp chalk classroom name centered on the blank chalkboard
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 108px "Malgun Gothic", "Noto Sans KR", sans-serif';
+      ctx.shadowColor = 'rgba(255,255,255,0.22)';
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = 'rgba(244, 249, 246, 0.90)';
+      ctx.fillText(label, splitX * 0.5, H * 0.44);
+      ctx.strokeStyle = 'rgba(232, 244, 238, 0.42)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(splitX * 0.5 - 210, H * 0.58);
+      ctx.lineTo(splitX * 0.5 + 210, H * 0.58);
+      ctx.stroke();
+      ctx.restore();
+
+      // Walnut vertical divider between chalkboard and blank front bulletin board
+      ctx.fillStyle = '#5a3d28';
+      ctx.fillRect(splitX - 8, 0, 16, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(splitX + 8, 0, 6, H);
+
+      // Right: clean blank front bulletin board (warm ivory/linen pinboard)
+      const bX = splitX + 8, bW = W - bX;
+      const pinG = ctx.createLinearGradient(bX, 0, bX, H);
+      pinG.addColorStop(0, '#eae4d7');
+      pinG.addColorStop(1, '#dfd7c6');
+      ctx.fillStyle = pinG;
+      ctx.fillRect(bX, 0, bW, H);
+      ctx.fillStyle = 'rgba(120, 102, 78, 0.05)';
+      for (let y = 0; y < H; y += 6) ctx.fillRect(bX, y, bW, 1);
+      for (let x = bX; x < W; x += 6) ctx.fillRect(x, 0, 1, H);
+      ctx.strokeStyle = 'rgba(110, 86, 62, 0.35)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(bX + 14, 14, bW - 28, H - 28);
+    }, false);
+    genericBoardCache.set(roomId, tex);
+    return tex;
+  }
+
   // Matching School Hallway Terrazzo Tile Floor Texture (speckled stone chips + brass divider strips)
   const texTerrazzo = makeCanvasTex(512, 512, (ctx, w, h) => {
     let seed = 1042;
@@ -2604,6 +2699,7 @@
   addTexStatic(0.15, 1.66, -3.84 - DZ, 5.65, 1.28, 0.06, texFrontBoard, {
     mat: [0.38, 0.0, 1.0, 0.32], bump: 0.08, castShadow: true
   });
+  const frontBoardStatic = texturedStatic[texturedStatic.length - 1];
   const frameWood = [0.36, 0.24, 0.16, 1];
   addBoxMat(mbMatte, 0.15, 2.31, -3.82 - DZ, 5.71, 0.045, 0.085, frameWood, { castShadow: true });
   addBoxMat(mbMatte, -2.69, 1.66, -3.82 - DZ, 0.045, 1.32, 0.085, frameWood);
@@ -2623,13 +2719,14 @@
   addBoxMat(mbGloss, -2.95, 1.02, -3.845 - DZ, 0.31, 0.11, 0.02, [0.16, 0.62, 0.34, 1]);
   addBoxMat(mbGloss, -2.95, 0.90, -3.845 - DZ, 0.31, 0.11, 0.02, [0.88, 0.80, 0.18, 1]);
 
-  // Wall-Mounted TV (Monitor screen kept 100% untouched!)
+  // Wall-Mounted TV (Monitor screen kept 100% untouched for 4-1, powered-off for other rooms)
   addTexStatic(-2.65, 2.08, -3.48 - DZ, 1.62, 0.94, 0.06, null, {
     ry: 0.22, rx: 0.08, color: [0.12, 0.13, 0.15, 1], mat: [0.22, 0.1, 1, 0.55], castShadow: true
   });
   addTexStatic(-2.64, 2.08, -3.445 - DZ, 1.54, 0.86, 0.015, texTV, {
     ry: 0.22, rx: 0.08, mat: [0.12, 0.05, 0.4, 0.65]
   });
+  const tvScreenStatic = texturedStatic[texturedStatic.length - 1];
   mbMetal.addCylinder(-2.65, 2.52, -3.55 - DZ, 0.028, 0.028, 0.68, 10, [0.72, 0.74, 0.77, 1]);
 
   // Oak Wood-Grain Low Storage Cabinets under Chalkboard (ends cleanly before Tablet Cabinet & Air Purifier!)
@@ -3020,6 +3117,9 @@
     createMovable('chair', dx - ux * seatGap, dz - uz * seatGap, ry);
   }
 
+  let currentRoomId = '4-1';
+  const roomStates = new Map();
+
   function setupLayout(preset = 'default') {
     movables.length = 0;
     selectedObj = null;
@@ -3038,7 +3138,7 @@
     createMovable('blueBoard', -0.82, -4.16, 0);
     createMovable('smallBox', 0.05, -4.02, 0, { size: [0.50, 0.52, 0.34], color: [0.76, 0.62, 0.46, 1], label: '앞 종이박스' });
     createMovable('teacherStool', 0.92, -3.98, 0);
-    createMovable('tree', 1.62, -4.16, 0);
+    if (currentRoomId === '4-1') createMovable('tree', 1.62, -4.16, 0);
     createMovable('tabletCabinet', 2.30, -4.38, 0);
     createMovable('airPurifier', 2.92, -4.44, 0);
     createMovable('smallBox', -4.14,  1.05, 0, { size: [0.38, 0.40, 0.55], color: [0.72, 0.58, 0.42, 1], label: '창가 박스 1' });
@@ -4227,6 +4327,7 @@
     if (window.parent && window.parent !== window) {
       window.parent.postMessage({
         type: 'EXIT_TO_HALLWAY',
+        room: currentRoomId,
         door: doorId || 'front',
         mood: currentMood
       }, '*');
@@ -4334,6 +4435,55 @@
     else requestAnimationFrame(frame);
   }
 
+  function switchClassroomRoom(nextRoomId) {
+    const targetId = nextRoomId || '4-1';
+    if (targetId === currentRoomId) return;
+
+    // Save outgoing room's furniture, wall stickers, and blinds state
+    roomStates.set(currentRoomId, {
+      movables: movables.slice(),
+      wallItems: wallItems.slice(),
+      deletedStack: deletedStack.slice(),
+      blindsOpen,
+      blindsTarget
+    });
+
+    currentRoomId = targetId;
+    const is41 = (currentRoomId === '4-1');
+
+    // Swap front chalkboard/bulletin board and TV screen textures
+    frontBoardStatic.tex = is41 ? texFrontBoard : getGenericFrontBoardTex(currentRoomId);
+    tvScreenStatic.tex = is41 ? texTV : texTVOff;
+
+    // Update top HUD title
+    const titleEl = document.getElementById('roomTitleText');
+    if (titleEl) titleEl.textContent = `${formatRoomTitle(currentRoomId)} 3D 교실`;
+
+    // Restore saved room state or initialize fresh room (without Christmas tree for non-4-1 rooms)
+    selectMovable(null);
+    selectWallItem(null);
+    const saved = roomStates.get(currentRoomId);
+    if (saved) {
+      movables.length = 0; movables.push(...saved.movables);
+      wallItems.length = 0; wallItems.push(...saved.wallItems);
+      deletedStack.length = 0; deletedStack.push(...saved.deletedStack);
+      blindsOpen = saved.blindsOpen;
+      blindsTarget = saved.blindsTarget;
+      const slider = document.getElementById('blindsSlider');
+      if (slider) slider.value = String(Math.round(blindsTarget * 100));
+      updateUndoUI();
+    } else {
+      wallItems.length = 0;
+      blindsOpen = 0.0;
+      blindsTarget = 0.0;
+      const slider = document.getElementById('blindsSlider');
+      if (slider) slider.value = '0';
+      setupLayout('default');
+    }
+    updateLightVP();
+    shadowDirty = true;
+  }
+
   window.addEventListener('message', (e) => {
     const msg = e.data;
     if (!msg || typeof msg !== 'object') return;
@@ -4360,6 +4510,7 @@
       isTransitioningOut = false;
       exitWalkAnim = null;
       for (const k in keys) keys[k] = false;
+      if (msg.room) switchClassroomRoom(msg.room);
       if (msg.mood && MOODS[msg.mood]) {
         currentMood = msg.mood;
         const ms = document.getElementById('moodSelect');
@@ -4368,11 +4519,14 @@
       }
       setMode('walk');
       const door = CORRIDOR_DOORS.find(d => d.id === msg.door) || CORRIDOR_DOORS[0];
-      door.open = 1.0;
-      door.target = 1.0;
+      // Close the other door and open the entered door
+      for (const d of CORRIDOR_DOORS) {
+        d.open = (d === door) ? 1.0 : 0.0;
+        d.target = (d === door) ? 1.0 : 0.0;
+      }
       player.x = 4.30;
       player.z = door.zClosed;
-      player.yaw = Math.PI * 0.5; // Facing -X (into 4-1 classroom)
+      player.yaw = Math.PI * 0.5; // Facing -X (into classroom)
       player.pitch = -0.05;
       enterGlideAnim = { t: 0, dur: 0.55, sx: 4.30, ex: 3.35, z: door.zClosed, yaw: Math.PI * 0.5 };
       shadowDirty = true;

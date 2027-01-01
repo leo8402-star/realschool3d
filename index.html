@@ -139,6 +139,7 @@
       const dockHallway = document.getElementById('dockHallway');
 
       let currentSpace = 'classroom'; // 'classroom' | 'hallway'
+      let currentRoom = '4-1';
       let currentMood = 'day';
       let isTransitioning = false;
       let toastTimer = null;
@@ -151,6 +152,7 @@
       }
 
       function updateDock() {
+        dockClassroom.textContent = `🏫 ${currentRoom} 교실`;
         dockClassroom.classList.toggle('active', currentSpace === 'classroom');
         dockHallway.classList.toggle('active', currentSpace === 'hallway');
       }
@@ -163,16 +165,18 @@
         } catch (_) {}
       }
 
-      function transitionToHallway(doorId = 'front', mood = currentMood) {
+      function transitionToHallway(roomId = currentRoom, doorId = 'front', mood = currentMood) {
         if (isTransitioning || currentSpace === 'hallway') return;
         isTransitioning = true;
+        currentRoom = roomId || currentRoom;
         currentMood = mood || currentMood;
         currentSpace = 'hallway';
         updateDock();
 
-        // Wake up hallway immediately positioned at 4-1's open doorway
+        // Wake up hallway immediately positioned at the exited room's open doorway
         postTo(hallwayFrame, {
           type: 'ENTER_FROM_CLASSROOM',
+          room: currentRoom,
           door: doorId,
           mood: currentMood
         });
@@ -184,7 +188,7 @@
         hallwayFrame.classList.add('active');
 
         const doorLabel = doorId === 'back' ? '뒷문' : '앞문';
-        showToast(`4-1 교실 ${doorLabel} → 학교 복도`);
+        showToast(`${currentRoom} 교실 ${doorLabel} → 학교 복도`);
 
         setTimeout(() => { veil.classList.remove('flash'); }, 220);
         setTimeout(() => {
@@ -195,16 +199,18 @@
         }, 560);
       }
 
-      function transitionToClassroom(doorId = 'front', mood = currentMood) {
+      function transitionToClassroom(roomId = currentRoom, doorId = 'front', mood = currentMood) {
         if (isTransitioning || currentSpace === 'classroom') return;
         isTransitioning = true;
+        currentRoom = roomId || currentRoom;
         currentMood = mood || currentMood;
         currentSpace = 'classroom';
         updateDock();
 
-        // Wake up 4-1 classroom positioned right inside the open doorway
+        // Wake up classroom configured for the entered room right inside the open doorway
         postTo(classroomFrame, {
           type: 'ENTER_FROM_HALLWAY',
+          room: currentRoom,
           door: doorId,
           mood: currentMood
         });
@@ -215,7 +221,7 @@
         classroomFrame.classList.remove('exiting');
         classroomFrame.classList.add('active');
 
-        showToast('학교 복도 → 4-1 교실');
+        showToast(`학교 복도 → ${currentRoom} 교실`);
 
         setTimeout(() => { veil.classList.remove('flash'); }, 220);
         setTimeout(() => {
@@ -230,9 +236,9 @@
         const msg = e.data;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'EXIT_TO_HALLWAY') {
-          transitionToHallway(msg.door || 'front', msg.mood || currentMood);
+          transitionToHallway(msg.room || currentRoom, msg.door || 'front', msg.mood || currentMood);
         } else if (msg.type === 'ENTER_CLASSROOM') {
-          transitionToClassroom(msg.door || 'front', msg.mood || currentMood);
+          transitionToClassroom(msg.room || '4-1', msg.door || 'front', msg.mood || currentMood);
         } else if (msg.type === 'MOOD_CHANGED' && msg.mood) {
           currentMood = msg.mood;
           if (e.source === classroomFrame.contentWindow) {
@@ -241,7 +247,7 @@
             postTo(classroomFrame, { type: 'SYNC_MOOD', mood: currentMood });
           }
         } else if (msg.type === 'HALLWAY_READY') {
-          // Keep hallway paused until player opens 4-1 door & steps out
+          // Keep hallway paused until player opens door & steps out
           postTo(hallwayFrame, { type: 'SET_ACTIVE', active: currentSpace === 'hallway' });
           postTo(hallwayFrame, { type: 'SYNC_MOOD', mood: currentMood });
         } else if (msg.type === 'CLASSROOM_READY') {
@@ -251,10 +257,10 @@
       });
 
       dockClassroom.addEventListener('click', () => {
-        if (currentSpace !== 'classroom') transitionToClassroom('front', currentMood);
+        if (currentSpace !== 'classroom') transitionToClassroom(currentRoom, 'front', currentMood);
       });
       dockHallway.addEventListener('click', () => {
-        if (currentSpace !== 'hallway') transitionToHallway('front', currentMood);
+        if (currentSpace !== 'hallway') transitionToHallway(currentRoom, 'front', currentMood);
       });
 
       // Gentle welcome hint
