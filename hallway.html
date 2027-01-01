@@ -273,6 +273,13 @@
       <button id="start-btn">복도 걷기 시작</button>
     </div>
   </div>
+  <script>
+    if (window.parent && window.parent !== window) {
+      document.documentElement.classList.add('is-embedded');
+      const ov = document.getElementById('start-overlay');
+      if (ov) ov.classList.add('hidden');
+    }
+  </script>
 
   <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
@@ -4378,21 +4385,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           d.leaf0.position.x = d.baseX0 + d.leafW * 0.90;
         }
         const exitZ = d ? d.openingCenterZ : -10.40;
-        camera.position.set(-HALF_W + 0.55, EYE_HEIGHT, exitZ);
+        camera.position.set(-HALF_W + 0.42, EYE_HEIGHT, exitZ);
         yaw = -Math.PI * 0.5; // Facing +X out into the bright hallway!
-        pitch = -0.02;
-        exitFromClassroomGlide = { t: 0, dur: 0.36, sx: -HALF_W + 0.55, ex: -0.22, z: exitZ, yaw: -Math.PI * 0.5 };
+        pitch = 0.0;
+        exitFromClassroomGlide = { t: 0, dur: 0.42, sx: -HALF_W + 0.42, ex: -0.18, z: exitZ, yaw: -Math.PI * 0.5 };
         updateLocationHUD();
         reflDirty = true;
         sceneActive = true;
         clock.getDelta();
-        scheduleNextFrame();
+        animate(); // Render exact doorway frame synchronously before iframe fades in!
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'HALLWAY_FRAME_READY' }, '*');
+        }
       }
     });
-
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ type: 'HALLWAY_READY' }, '*');
-    }
 
     // =========================================================
     // 14. OPTIMIZED ANIMATION LOOP (ZERO GC CHURN + THROTTLED REFLECTION + 4M SHADOW SNAP)
@@ -4633,6 +4639,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     });
     // Render one initial warm-up frame so shaders & textures are compiled before first exit from 4-1!
     renderer.render(scene, camera);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'HALLWAY_READY' }, '*');
+    }
     scheduleNextFrame();
   </script>
 </body>

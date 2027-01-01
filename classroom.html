@@ -4674,15 +4674,18 @@
         d.open = (d === door) ? 1.0 : 0.0;
         d.target = (d === door) ? 1.0 : 0.0;
       }
-      player.x = 3.85;
+      player.x = 3.92;
       player.z = door.zClosed;
       player.yaw = Math.PI * 0.5; // Facing -X (into classroom)
-      player.pitch = -0.04;
-      enterGlideAnim = { t: 0, dur: 0.36, sx: 3.85, ex: 3.25, z: door.zClosed, yaw: Math.PI * 0.5 };
+      player.pitch = 0.0;
+      enterGlideAnim = { t: 0, dur: 0.40, sx: 3.92, ex: 3.22, z: door.zClosed, yaw: Math.PI * 0.5 };
       shadowDirty = true;
       sceneActive = true;
       lastTime = performance.now();
-      scheduleNextFrame();
+      frame(lastTime); // Render exact classroom doorway frame synchronously before iframe fades in!
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'CLASSROOM_FRAME_READY' }, '*');
+      }
     } else if (msg.type === 'OPEN_DOOR') {
       const door = CORRIDOR_DOORS.find(d => d.id === msg.door) || CORRIDOR_DOORS[0];
       toggleCorridorDoor(door, 1.0);
@@ -4725,7 +4728,7 @@
       const p = Math.min(1, exitWalkAnim.t / exitWalkAnim.dur);
       const ease = p * p * (3 - 2 * p);
       const d = exitWalkAnim.door;
-      player.x = exitWalkAnim.sx + (4.08 - exitWalkAnim.sx) * ease;
+      player.x = exitWalkAnim.sx + (4.12 - exitWalkAnim.sx) * ease;
       player.z = exitWalkAnim.sz + (d.zClosed - exitWalkAnim.sz) * ease;
       player.yaw = exitWalkAnim.syaw + (exitWalkAnim.eyaw - exitWalkAnim.syaw) * ease;
       player.pitch = exitWalkAnim.spitch * (1 - ease);
@@ -4734,6 +4737,9 @@
         exitWalkAnim = null;
         triggerExitToHallway(doorId);
       }
+    } else if (isTransitioningOut) {
+      // Keep gentle forward step-through momentum during the 0.30s crossfade so motion never stalls!
+      player.x = Math.min(4.55, player.x + dt * 0.85);
     } else if (enterGlideAnim) {
       enterGlideAnim.t += dt;
       const p = Math.min(1, enterGlideAnim.t / enterGlideAnim.dur);

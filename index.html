@@ -27,7 +27,7 @@
       border: 0;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.30s ease-out;
       will-change: opacity;
       z-index: 1;
     }
@@ -44,13 +44,13 @@
       z-index: 3;
     }
 
-    /* Subtle luminous threshold bloom during doorway step-through */
+    /* Ultra-subtle doorway light adaptation (no harsh flash) */
     #threshold-veil {
       position: fixed; inset: 0; z-index: 40;
       pointer-events: none;
       opacity: 0;
-      background: radial-gradient(circle at 50% 50%, rgba(255, 253, 245, 0.18) 0%, rgba(226, 240, 252, 0.10) 60%, rgba(15, 23, 42, 0.04) 100%);
-      transition: opacity 0.22s ease-out;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 253, 245, 0.08) 0%, rgba(226, 240, 252, 0.03) 65%, transparent 100%);
+      transition: opacity 0.18s ease-out;
     }
     #threshold-veil.flash {
       opacity: 1;
@@ -114,8 +114,8 @@
 </head>
 <body>
   <div id="stage">
-    <iframe id="classroomFrame" class="scene-frame active" src="classroom.html?v=12" title="교실 3D"></iframe>
-    <iframe id="hallwayFrame" class="scene-frame" src="hallway.html?v=15" title="학교 복도 3D"></iframe>
+    <iframe id="classroomFrame" class="scene-frame active" src="classroom.html?v=13" title="교실 3D"></iframe>
+    <iframe id="hallwayFrame" class="scene-frame" src="hallway.html?v=16" title="학교 복도 3D"></iframe>
   </div>
 
   <div id="threshold-veil"></div>
@@ -148,6 +148,9 @@
       let currentMood = 'day';
       let hudVisible = true;
       let isTransitioning = false;
+      let hallwayReady = false;
+      let pendingHallwayEntry = null;
+      let pendingReveal = null;
       let toastTimer = null;
 
       function applyHudVisible(vis) {
@@ -179,6 +182,13 @@
         } catch (_) {}
       }
 
+      function commitReveal() {
+        if (!pendingReveal) return;
+        const fn = pendingReveal;
+        pendingReveal = null;
+        fn();
+      }
+
       function transitionToHallway(roomId = currentRoom, doorId = 'front', mood = currentMood) {
         if (isTransitioning || currentSpace === 'hallway') return;
         isTransitioning = true;
@@ -187,30 +197,41 @@
         currentSpace = 'hallway';
         updateDock();
 
-        // Wake up hallway immediately positioned at the exited room's open doorway
-        postTo(hallwayFrame, {
+        const payload = {
           type: 'ENTER_FROM_CLASSROOM',
           room: currentRoom,
           door: doorId,
           mood: currentMood
-        });
-
-        veil.classList.add('flash');
-        classroomFrame.classList.remove('active');
-        classroomFrame.classList.add('exiting');
-        hallwayFrame.classList.remove('exiting');
-        hallwayFrame.classList.add('active');
+        };
 
         const doorLabel = doorId === 'back' ? '뒷문' : '앞문';
-        showToast(`${currentRoom} 교실 ${doorLabel} → 학교 복도`);
+        let revealed = false;
+        const doReveal = () => {
+          if (revealed) return;
+          revealed = true;
+          veil.classList.add('flash');
+          classroomFrame.classList.remove('active');
+          classroomFrame.classList.add('exiting');
+          hallwayFrame.classList.remove('exiting');
+          hallwayFrame.classList.add('active');
+          showToast(`${currentRoom} 교실 ${doorLabel} → 학교 복도`);
+          setTimeout(() => { veil.classList.remove('flash'); }, 140);
+          setTimeout(() => {
+            classroomFrame.classList.remove('exiting');
+            postTo(classroomFrame, { type: 'SET_ACTIVE', active: false });
+            try { hallwayFrame.contentWindow.focus(); } catch (_) {}
+            isTransitioning = false;
+          }, 330);
+        };
 
-        setTimeout(() => { veil.classList.remove('flash'); }, 170);
-        setTimeout(() => {
-          classroomFrame.classList.remove('exiting');
-          postTo(classroomFrame, { type: 'SET_ACTIVE', active: false });
-          try { hallwayFrame.contentWindow.focus(); } catch (_) {}
-          isTransitioning = false;
-        }, 400);
+        pendingReveal = doReveal;
+        if (hallwayReady) {
+          postTo(hallwayFrame, payload);
+          setTimeout(commitReveal, 140); // safety fallback if frame ack is delayed
+        } else {
+          pendingHallwayEntry = payload;
+          setTimeout(commitReveal, 600);
+        }
       }
 
       function transitionToClassroom(roomId = currentRoom, doorId = 'front', mood = currentMood) {
@@ -221,29 +242,33 @@
         currentSpace = 'classroom';
         updateDock();
 
-        // Wake up classroom configured for the entered room right inside the open doorway
+        let revealed = false;
+        const doReveal = () => {
+          if (revealed) return;
+          revealed = true;
+          veil.classList.add('flash');
+          hallwayFrame.classList.remove('active');
+          hallwayFrame.classList.add('exiting');
+          classroomFrame.classList.remove('exiting');
+          classroomFrame.classList.add('active');
+          showToast(`학교 복도 → ${currentRoom} 교실`);
+          setTimeout(() => { veil.classList.remove('flash'); }, 140);
+          setTimeout(() => {
+            hallwayFrame.classList.remove('exiting');
+            postTo(hallwayFrame, { type: 'SET_ACTIVE', active: false });
+            try { classroomFrame.contentWindow.focus(); } catch (_) {}
+            isTransitioning = false;
+          }, 330);
+        };
+
+        pendingReveal = doReveal;
         postTo(classroomFrame, {
           type: 'ENTER_FROM_HALLWAY',
           room: currentRoom,
           door: doorId,
           mood: currentMood
         });
-
-        veil.classList.add('flash');
-        hallwayFrame.classList.remove('active');
-        hallwayFrame.classList.add('exiting');
-        classroomFrame.classList.remove('exiting');
-        classroomFrame.classList.add('active');
-
-        showToast(`학교 복도 → ${currentRoom} 교실`);
-
-        setTimeout(() => { veil.classList.remove('flash'); }, 170);
-        setTimeout(() => {
-          hallwayFrame.classList.remove('exiting');
-          postTo(hallwayFrame, { type: 'SET_ACTIVE', active: false });
-          try { classroomFrame.contentWindow.focus(); } catch (_) {}
-          isTransitioning = false;
-        }, 400);
+        setTimeout(commitReveal, 140);
       }
 
       window.addEventListener('message', (e) => {
@@ -253,6 +278,8 @@
           transitionToHallway(msg.room || currentRoom, msg.door || 'front', msg.mood || currentMood);
         } else if (msg.type === 'ENTER_CLASSROOM') {
           transitionToClassroom(msg.room || '4-1', msg.door || 'front', msg.mood || currentMood);
+        } else if (msg.type === 'HALLWAY_FRAME_READY' || msg.type === 'CLASSROOM_FRAME_READY') {
+          requestAnimationFrame(commitReveal);
         } else if (msg.type === 'TOGGLE_HUD') {
           applyHudVisible(!hudVisible);
         } else if (msg.type === 'MOOD_CHANGED' && msg.mood) {
@@ -263,10 +290,16 @@
             postTo(classroomFrame, { type: 'SYNC_MOOD', mood: currentMood });
           }
         } else if (msg.type === 'HALLWAY_READY') {
-          // Keep hallway paused until player opens door & steps out
-          postTo(hallwayFrame, { type: 'SET_ACTIVE', active: currentSpace === 'hallway' });
+          hallwayReady = true;
           postTo(hallwayFrame, { type: 'SYNC_MOOD', mood: currentMood });
           postTo(hallwayFrame, { type: 'SET_HUD_VISIBLE', visible: hudVisible });
+          if (pendingHallwayEntry) {
+            const p = pendingHallwayEntry;
+            pendingHallwayEntry = null;
+            postTo(hallwayFrame, p);
+          } else {
+            postTo(hallwayFrame, { type: 'SET_ACTIVE', active: currentSpace === 'hallway' });
+          }
         } else if (msg.type === 'CLASSROOM_READY') {
           postTo(classroomFrame, { type: 'SET_ACTIVE', active: currentSpace === 'classroom' });
           postTo(classroomFrame, { type: 'SET_HUD_VISIBLE', visible: hudVisible });
