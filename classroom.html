@@ -3147,7 +3147,7 @@
     createMovable('airPurifier', 2.92, -4.44, 0);
     createMovable('smallBox', -4.14,  1.05, 0, { size: [0.38, 0.40, 0.55], color: [0.72, 0.58, 0.42, 1], label: '창가 박스 1' });
     createMovable('smallBox', -4.14, -0.95, 0, { size: [0.36, 0.36, 0.48], color: [0.78, 0.63, 0.46, 1], label: '창가 박스 2' });
-    createMovable('cardboardBox', 4.06, -1.36, 0);
+    if (currentRoomId === '4-1') createMovable('cardboardBox', 4.06, -1.36, 0);
     createMovable('bookshelf', 4.14, 1.25, 0);
     createMovable('mop', -4.08, 3.90, 0);
     createMovable('broom', -4.22, 4.08, 0);
