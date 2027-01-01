@@ -2928,10 +2928,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     addSolidWall(0, 0, 1.4, HALL_W, 'x');
     addBoxCollider(0, 1.6, HALL_W + 0.5, 0.4);
 
-    // Left Wall (-X): Classrooms + 2 Down-going Stairwells (zero fire extinguishers)
+    // Left Wall (-X): Classrooms + Stairwells (4-1 left stairwell includes ascending upper flight!)
     MAIN_BAYS.forEach((bay, idx) => {
       if (bay.isStair) {
-        addDetailedStairwell(-HALF_W, bay.cz, bay.len, -1, false);
+        addDetailedStairwell(-HALF_W, bay.cz, bay.len, -1, bay.name === '계단');
       } else {
         addClassroomBay(-HALF_W, bay.cz, bay.len, 'z', -1, bay.name);
         // Mount 비상구 sign cleanly centered on the solid mint column between classrooms (never on glass!)
