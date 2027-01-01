@@ -293,7 +293,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     scene.background = new THREE.Color(0xd2e2f0);
     scene.fog = new THREE.Fog(0xdce8f4, 44, 115);
 
-    const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.08, 150);
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 150);
     const EYE_HEIGHT = 1.60;
     camera.position.set(0, EYE_HEIGHT, -2.0);
 
@@ -313,7 +313,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const MAX_ANISO = Math.min(16, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 8);
     let ultraMode = true;
 
-    // Real-time planar floor reflection target & uniforms (lightweight 0.38x for smooth 60fps!)
+    // Real-time planar floor reflection target & uniforms (lightweight 0.32x for smooth 60fps!)
     const canHalfFloat = renderer.capabilities.isWebGL2 &&
       (renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float'));
     const rtType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
@@ -321,11 +321,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     renderer.getDrawingBufferSize(drawBufSize);
 
     const reflRT = new THREE.WebGLRenderTarget(
-      Math.max(192, Math.floor(drawBufSize.x * 0.38)),
-      Math.max(192, Math.floor(drawBufSize.y * 0.38)),
+      Math.max(160, Math.floor(drawBufSize.x * 0.32)),
+      Math.max(160, Math.floor(drawBufSize.y * 0.32)),
       { type: rtType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }
     );
-    const reflCamera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.08, 150);
+    const reflCamera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 150);
     const floorClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.01);
     const floorReflUniforms = {
       uReflMap: { value: reflRT.texture },
@@ -3794,16 +3794,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       mctx.restore();
     }
 
+    let lastHudZoneIdx = -1, lastHudFloor = -1;
     function updateLocationHUD() {
-      let best = ZONES[0], bestDist = Infinity;
-      ZONES.forEach(zn => {
+      let bestIdx = 0, bestDist = Infinity;
+      for (let i = 0; i < ZONES.length; i++) {
+        const zn = ZONES[i];
         const d = Math.hypot(camera.position.x - zn.x, camera.position.z - zn.z);
-        if (d < bestDist) { bestDist = d; best = zn; }
-      });
-      locSub.textContent = `현재 위치: ${currentFloor}층 ${best.name} 앞 복도`;
-      Array.from(tpBar.children).forEach((btn, idx) => {
-        btn.classList.toggle('active', ZONES[idx] === best);
-      });
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      if (bestIdx === lastHudZoneIdx && currentFloor === lastHudFloor) return;
+      lastHudZoneIdx = bestIdx;
+      lastHudFloor = currentFloor;
+      locSub.textContent = `현재 위치: ${currentFloor}층 ${ZONES[bestIdx].name} 앞 복도`;
+      const kids = tpBar.children;
+      for (let i = 0; i < kids.length; i++) {
+        kids[i].classList.toggle('active', i === bestIdx);
+      }
     }
 
     function setFloor(floorNum, fromStairName = null) {
@@ -3989,7 +3995,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       while (dyaw < -Math.PI) dyaw += Math.PI * 2;
       walkIntoClassroomAnim = {
         doorObj,
-        t: 0, dur: 0.46,
+        t: 0, dur: 0.34,
         sx: camera.position.x,
         sz: camera.position.z,
         syaw: yaw,
@@ -4042,48 +4048,43 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
 
     const doorPromptAnchor = new THREE.Vector3();
+    let _dpVis = false, _dpKey = '', _dpX = -999, _dpY = -999;
     function updateClassroomDoorPrompt() {
-      if (!door41PromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
-        if (door41PromptEl) door41PromptEl.style.display = 'none';
+      const hide = () => {
+        if (_dpVis && door41PromptEl) { door41PromptEl.style.display = 'none'; _dpVis = false; }
         activePromptDoor = null;
-        return;
+      };
+      if (!door41PromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
+        hide(); return;
       }
       const d = findNearestClassroomDoor(6.8);
-      if (!d) {
-        door41PromptEl.style.display = 'none';
-        activePromptDoor = null;
-        return;
-      }
+      if (!d) { hide(); return; }
       doorPromptAnchor.set(d.worldX + 0.16, 1.48, d.openingCenterZ);
       doorPromptAnchor.project(camera);
-      if (doorPromptAnchor.z < -1 || doorPromptAnchor.z > 1) {
-        door41PromptEl.style.display = 'none';
-        activePromptDoor = null;
-        return;
-      }
-      const sx = (doorPromptAnchor.x * 0.5 + 0.5) * window.innerWidth;
-      const sy = (-doorPromptAnchor.y * 0.5 + 0.5) * window.innerHeight;
-      if (sx < 80 || sx > window.innerWidth - 80 || sy < 70 || sy > window.innerHeight - 80) {
-        door41PromptEl.style.display = 'none';
-        activePromptDoor = null;
-        return;
-      }
+      if (doorPromptAnchor.z < -1 || doorPromptAnchor.z > 1) { hide(); return; }
+      const sx = Math.round((doorPromptAnchor.x * 0.5 + 0.5) * window.innerWidth);
+      const sy = Math.round((-doorPromptAnchor.y * 0.5 + 0.5) * window.innerHeight);
+      if (sx < 80 || sx > window.innerWidth - 80 || sy < 70 || sy > window.innerHeight - 80) { hide(); return; }
       activePromptDoor = d;
       const isOpen = d.open > 0.55;
-      if (isOpen) {
-        door41BtnText.textContent = `${d.id} 교실로 들어가기`;
-        door41MainBtn.firstElementChild.textContent = '🏫';
-        door41MainBtn.classList.add('is-open');
-        door41CloseBtn.style.display = 'inline-block';
-      } else {
-        door41BtnText.textContent = `${d.id} 문 열기 [E]`;
-        door41MainBtn.firstElementChild.textContent = '🚪';
-        door41MainBtn.classList.remove('is-open');
-        door41CloseBtn.style.display = 'none';
+      const key = `${d.id}|${isOpen ? 1 : 0}`;
+      if (key !== _dpKey) {
+        _dpKey = key;
+        if (isOpen) {
+          door41BtnText.textContent = `${d.id} 교실로 들어가기`;
+          door41MainBtn.firstElementChild.textContent = '🏫';
+          door41MainBtn.classList.add('is-open');
+          door41CloseBtn.style.display = 'inline-block';
+        } else {
+          door41BtnText.textContent = `${d.id} 문 열기 [E]`;
+          door41MainBtn.firstElementChild.textContent = '🚪';
+          door41MainBtn.classList.remove('is-open');
+          door41CloseBtn.style.display = 'none';
+        }
       }
-      door41PromptEl.style.display = 'flex';
-      door41PromptEl.style.left = sx.toFixed(1) + 'px';
-      door41PromptEl.style.top = sy.toFixed(1) + 'px';
+      if (!_dpVis) { door41PromptEl.style.display = 'flex'; _dpVis = true; }
+      if (_dpX !== sx) { door41PromptEl.style.left = sx + 'px'; _dpX = sx; }
+      if (_dpY !== sy) { door41PromptEl.style.top = sy + 'px'; _dpY = sy; }
     }
 
     const stairPromptEl = document.getElementById('stair-prompt');
@@ -4111,11 +4112,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       });
     }
 
+    let _spVis = false, _spFloor = -1, _spX = -999, _spY = -999;
     function updateStairPrompt() {
-      if (!stairPromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
-        if (stairPromptEl) stairPromptEl.style.display = 'none';
+      const hide = () => {
+        if (_spVis && stairPromptEl) { stairPromptEl.style.display = 'none'; _spVis = false; }
         activeStairObj = null;
-        return;
+      };
+      if (!stairPromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
+        hide(); return;
       }
       const sts = window.__stairwells || [];
       let best = null, bestDist = 5.4;
@@ -4124,38 +4128,29 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const d = Math.hypot(camera.position.x - s.worldX, camera.position.z - s.worldZ);
         if (d < bestDist) { bestDist = d; best = s; }
       }
-      if (!best) {
-        stairPromptEl.style.display = 'none';
-        activeStairObj = null;
-        return;
-      }
+      if (!best) { hide(); return; }
       stairAnchor.set(best.worldX - best.dirSign * 0.25, 1.52, best.worldZ);
       stairAnchor.project(camera);
-      if (stairAnchor.z < -1 || stairAnchor.z > 1) {
-        stairPromptEl.style.display = 'none';
-        activeStairObj = null;
-        return;
-      }
-      const sx = (stairAnchor.x * 0.5 + 0.5) * window.innerWidth;
-      const sy = (-stairAnchor.y * 0.5 + 0.5) * window.innerHeight;
-      if (sx < 85 || sx > window.innerWidth - 85 || sy < 72 || sy > window.innerHeight - 82) {
-        stairPromptEl.style.display = 'none';
-        activeStairObj = null;
-        return;
-      }
+      if (stairAnchor.z < -1 || stairAnchor.z > 1) { hide(); return; }
+      const sx = Math.round((stairAnchor.x * 0.5 + 0.5) * window.innerWidth);
+      const sy = Math.round((-stairAnchor.y * 0.5 + 0.5) * window.innerHeight);
+      if (sx < 85 || sx > window.innerWidth - 85 || sy < 72 || sy > window.innerHeight - 82) { hide(); return; }
       activeStairObj = best;
-      const fd = FLOOR_DATA[currentFloor];
-      if (stairUpBtn) {
-        stairUpBtn.style.display = fd.hasUp ? 'inline-flex' : 'none';
-        if (fd.hasUp) stairUpBtn.textContent = `▲ ${currentFloor + 1}층`;
+      if (_spFloor !== currentFloor) {
+        _spFloor = currentFloor;
+        const fd = FLOOR_DATA[currentFloor];
+        if (stairUpBtn) {
+          stairUpBtn.style.display = fd.hasUp ? 'inline-flex' : 'none';
+          if (fd.hasUp) stairUpBtn.textContent = `▲ ${currentFloor + 1}층`;
+        }
+        if (stairDownBtn) {
+          stairDownBtn.style.display = fd.hasDown ? 'inline-flex' : 'none';
+          if (fd.hasDown) stairDownBtn.textContent = `▼ ${currentFloor - 1}층`;
+        }
       }
-      if (stairDownBtn) {
-        stairDownBtn.style.display = fd.hasDown ? 'inline-flex' : 'none';
-        if (fd.hasDown) stairDownBtn.textContent = `▼ ${currentFloor - 1}층`;
-      }
-      stairPromptEl.style.display = 'flex';
-      stairPromptEl.style.left = sx.toFixed(1) + 'px';
-      stairPromptEl.style.top = sy.toFixed(1) + 'px';
+      if (!_spVis) { stairPromptEl.style.display = 'flex'; _spVis = true; }
+      if (_spX !== sx) { stairPromptEl.style.left = sx + 'px'; _spX = sx; }
+      if (_spY !== sy) { stairPromptEl.style.top = sy + 'px'; _spY = sy; }
     }
 
     function scheduleNextFrame() {
@@ -4207,10 +4202,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           d.leaf0.position.x = d.baseX0 + d.leafW * 0.90;
         }
         const exitZ = d ? d.openingCenterZ : -10.40;
-        camera.position.set(-HALF_W + 0.08, EYE_HEIGHT, exitZ);
+        camera.position.set(-HALF_W + 0.55, EYE_HEIGHT, exitZ);
         yaw = -Math.PI * 0.5; // Facing +X out into the bright hallway!
         pitch = -0.02;
-        exitFromClassroomGlide = { t: 0, dur: 0.55, sx: -HALF_W + 0.08, ex: -0.15, z: exitZ, yaw: -Math.PI * 0.5 };
+        exitFromClassroomGlide = { t: 0, dur: 0.36, sx: -HALF_W + 0.55, ex: -0.22, z: exitZ, yaw: -Math.PI * 0.5 };
         updateLocationHUD();
         reflDirty = true;
         sceneActive = true;
@@ -4272,7 +4267,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const ease = p * p * (3 - 2 * p);
         const dTarget = walkIntoClassroomAnim.doorObj;
         const targetZ = dTarget ? dTarget.openingCenterZ : -10.40;
-        camera.position.x = walkIntoClassroomAnim.sx + ((-HALF_W - 0.14) - walkIntoClassroomAnim.sx) * ease;
+        camera.position.x = walkIntoClassroomAnim.sx + ((-HALF_W + 0.25) - walkIntoClassroomAnim.sx) * ease;
         camera.position.z = walkIntoClassroomAnim.sz + (targetZ - walkIntoClassroomAnim.sz) * ease;
         yaw = walkIntoClassroomAnim.syaw + (walkIntoClassroomAnim.eyaw - walkIntoClassroomAnim.syaw) * ease;
         pitch = walkIntoClassroomAnim.spitch * (1 - ease);
@@ -4378,7 +4373,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           Math.abs(yaw - lastReflYaw) > 0.004 ||
           Math.abs(pitch - lastReflPitch) > 0.004;
 
-        if (reflDirty || (camMoved && (frameCount & 1) === 0)) {
+        if (reflDirty || (camMoved && (frameCount % 3) === 0)) {
           reflDirty = false;
           lastReflX = camera.position.x;
           lastReflY = camera.position.y;
@@ -4442,7 +4437,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.getDrawingBufferSize(drawBufSize);
       floorReflUniforms.uReflRes.value.set(drawBufSize.x, drawBufSize.y);
-      reflRT.setSize(Math.max(192, Math.floor(drawBufSize.x * 0.38)), Math.max(192, Math.floor(drawBufSize.y * 0.38)));
+      reflRT.setSize(Math.max(160, Math.floor(drawBufSize.x * 0.32)), Math.max(160, Math.floor(drawBufSize.y * 0.32)));
       if (postRT) {
         postRT.setSize(Math.max(2, drawBufSize.x), Math.max(2, drawBufSize.y));
         postUniforms.uTexel.value.set(1 / Math.max(1, drawBufSize.x), 1 / Math.max(1, drawBufSize.y));
@@ -4451,6 +4446,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     });
 
     setFloor(3);
+    // Freeze world matrices of static architectural meshes to eliminate redundant per-frame matrix updates
+    scene.updateMatrixWorld(true);
+    const dynamicSet = new Set([camera, reflCamera, sunLight, sunLight.target, followLightA, followLightB]);
+    (window.__classroomDoors || []).forEach(d => { if (d.leaf0) dynamicSet.add(d.leaf0); });
+    scene.traverse(obj => {
+      if (obj !== scene && !dynamicSet.has(obj)) {
+        obj.matrixAutoUpdate = false;
+      }
+    });
     // Render one initial warm-up frame so shaders & textures are compiled before first exit from 4-1!
     renderer.render(scene, camera);
     scheduleNextFrame();

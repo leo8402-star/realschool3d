@@ -689,38 +689,44 @@
     vec3 hdr = texture(uSceneColor, vUV).rgb * 2.0;
 
     if (uEnableFX > 0.5) {
-      // 1. Real-Time 14-Tap Golden-Angle Depth SSAO (Crisp Grounded Contact Shadows!)
+      // 1. Fast 8-Tap Golden-Angle Depth SSAO (Crisp Grounded Contact Shadows at ~2x speed!)
       float rawD = texture(uSceneDepth, vUV).r;
       if (rawD < 0.999) {
         float cDepth = linearDepth(rawD);
-        float rnd = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
-        float occ = 0.0;
-        float pxRad = clamp(24.0 / max(cDepth, 0.7), 3.0, 17.0);
-        for (int i = 0; i < 14; i++) {
-          float fi = float(i) + 0.5;
-          float ang = fi * 2.39996 + rnd;
-          float r = sqrt(fi / 14.0) * pxRad;
-          vec2 uvOff = vUV + vec2(cos(ang), sin(ang)) * r * uTexelSize;
-          float sDepth = linearDepth(texture(uSceneDepth, uvOff).r);
-          float diff = cDepth - sDepth;
-          if (diff > 0.012 && diff < 0.44) {
-            occ += 1.0 - smoothstep(0.16, 0.44, diff);
+        if (cDepth < 16.0) {
+          float rnd = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
+          float occ = 0.0;
+          float pxRad = clamp(22.0 / max(cDepth, 0.7), 3.0, 15.0);
+          for (int i = 0; i < 8; i++) {
+            float fi = float(i) + 0.5;
+            float ang = fi * 2.39996 + rnd;
+            float r = sqrt(fi / 8.0) * pxRad;
+            vec2 uvOff = vUV + vec2(cos(ang), sin(ang)) * r * uTexelSize;
+            float sDepth = linearDepth(texture(uSceneDepth, uvOff).r);
+            float diff = cDepth - sDepth;
+            if (diff > 0.012 && diff < 0.44) {
+              occ += 1.0 - smoothstep(0.16, 0.44, diff);
+            }
           }
+          float distFade = 1.0 - smoothstep(10.0, 16.0, cDepth);
+          float ssao = 1.0 - clamp((occ / 8.0) * 0.80 * distFade, 0.0, 0.50);
+          hdr *= ssao;
         }
-        float ssao = 1.0 - clamp((occ / 14.0) * 0.82, 0.0, 0.52);
-        hdr *= ssao;
       }
 
-      // 2. Crisp Emissive-Only HDR Bloom (threshold 1.44 so wood floor NEVER hazes!)
-      vec3 bloom = vec3(0.0);
-      vec2 offs[5];
-      offs[0]=vec2(0,0); offs[1]=vec2(1,1); offs[2]=vec2(-1,1); offs[3]=vec2(1,-1); offs[4]=vec2(-1,-1);
-      for (int i = 0; i < 5; i++) {
-        vec3 s1 = texture(uSceneColor, vUV + offs[i] * uTexelSize * 4.5).rgb * 2.0;
-        vec3 s2 = texture(uSceneColor, vUV + offs[i] * uTexelSize * 10.5).rgb * 2.0;
-        bloom += max(s1 - vec3(1.44), vec3(0.0)) * 0.65 + max(s2 - vec3(1.48), vec3(0.0)) * 0.35;
-      }
-      hdr += (bloom / 5.0) * 0.34;
+      // 2. Crisp 4-Tap Emissive-Only HDR Bloom (threshold 1.44 so wood floor NEVER hazes!)
+      vec2 bOff1 = vec2(5.5, 5.5) * uTexelSize;
+      vec2 bOff2 = vec2(-5.5, 5.5) * uTexelSize;
+      vec3 b1 = texture(uSceneColor, vUV + bOff1).rgb * 2.0;
+      vec3 b2 = texture(uSceneColor, vUV - bOff1).rgb * 2.0;
+      vec3 b3 = texture(uSceneColor, vUV + bOff2).rgb * 2.0;
+      vec3 b4 = texture(uSceneColor, vUV - bOff2).rgb * 2.0;
+      vec3 bloom =
+        max(b1 - vec3(1.44), vec3(0.0)) +
+        max(b2 - vec3(1.44), vec3(0.0)) +
+        max(b3 - vec3(1.44), vec3(0.0)) +
+        max(b4 - vec3(1.44), vec3(0.0));
+      hdr += bloom * 0.085;
 
       // 3. Subtle Contrast-Adaptive Sharpening (CAS) for razor-crisp micro-details
       vec3 cN = texture(uSceneColor, vUV + vec2(0.0,  uTexelSize.y)).rgb * 2.0;
@@ -4352,7 +4358,7 @@
   }
 
   function resize() {
-    const maxDpr = isSoftGPU ? 1.0 : 2.0;
+    const maxDpr = isSoftGPU ? 1.0 : 1.5;
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
@@ -4494,7 +4500,7 @@
     exitWalkAnim = {
       door,
       t: 0,
-      dur: 0.48,
+      dur: 0.34,
       sx: player.x,
       sz: player.z,
       syaw: player.yaw,
@@ -4531,48 +4537,42 @@
     const m = viewProjMat;
     for (const d of CORRIDOR_DOORS) {
       if (!d.elWrap) continue;
-      if (wallMode || isTransitioningOut || !sceneActive) {
-        d.elWrap.style.display = 'none';
-        continue;
-      }
+      const hide = () => {
+        if (d._vis !== false) { d.elWrap.style.display = 'none'; d._vis = false; }
+      };
+      if (wallMode || isTransitioningOut || !sceneActive) { hide(); continue; }
       const dist = Math.hypot(eye[0] - 4.35, eye[2] - d.zClosed);
-      if (dist > 8.5 || eye[0] > 4.45) {
-        d.elWrap.style.display = 'none';
-        continue;
-      }
+      if (dist > 8.5 || eye[0] > 4.45) { hide(); continue; }
       const isOpen = d.open > 0.55;
-      const wx = 4.28;
-      const wy = 1.48;
-      const wz = d.zClosed;
+      const wx = 4.28, wy = 1.48, wz = d.zClosed;
       const cx = m[0]*wx + m[4]*wy + m[8]*wz + m[12];
       const cy = m[1]*wx + m[5]*wy + m[9]*wz + m[13];
       const cz = m[2]*wx + m[6]*wy + m[10]*wz + m[14];
       const cw = m[3]*wx + m[7]*wy + m[11]*wz + m[15];
-      if (cw <= 0.25) { d.elWrap.style.display = 'none'; continue; }
+      if (cw <= 0.25) { hide(); continue; }
       const nx = cx / cw, ny = cy / cw, nz = cz / cw;
-      if (nz < -1 || nz > 1 || nx < -0.92 || nx > 0.92 || ny < -0.82 || ny > 0.82) {
-        d.elWrap.style.display = 'none'; continue;
+      if (nz < -1 || nz > 1 || nx < -0.92 || nx > 0.92 || ny < -0.82 || ny > 0.82) { hide(); continue; }
+      const sx = Math.round((nx * 0.5 + 0.5) * cssW);
+      const sy = Math.round((0.5 - ny * 0.5) * cssH);
+      if (sx < 74 || sx > cssW - 74 || sy < 74 || sy > cssH - 76) { hide(); continue; }
+      if (d._openState !== isOpen) {
+        d._openState = isOpen;
+        const lbl = d.elMain.querySelector('.door-label-text');
+        if (isOpen) {
+          if (lbl) lbl.textContent = '복도로 나가기';
+          d.elMain.firstElementChild.textContent = '🚶';
+          d.elMain.className = 'flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-600/90 hover:bg-sky-500 text-white border border-white/60 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.42)] text-xs sm:text-sm font-semibold tracking-tight whitespace-nowrap cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95';
+          if (d.elClose) d.elClose.style.display = 'inline-flex';
+        } else {
+          if (lbl) lbl.textContent = `${d.name} 열기 [E]`;
+          d.elMain.firstElementChild.textContent = '🚪';
+          d.elMain.className = 'flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-700/85 hover:bg-emerald-600 text-white border border-white/50 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.42)] text-xs sm:text-sm font-semibold tracking-tight whitespace-nowrap cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95';
+          if (d.elClose) d.elClose.style.display = 'none';
+        }
       }
-      const sx = (nx * 0.5 + 0.5) * cssW;
-      const sy = (0.5 - ny * 0.5) * cssH;
-      if (sx < 74 || sx > cssW - 74 || sy < 74 || sy > cssH - 76) {
-        d.elWrap.style.display = 'none'; continue;
-      }
-      const lbl = d.elMain.querySelector('.door-label-text');
-      if (isOpen) {
-        if (lbl) lbl.textContent = '복도로 나가기';
-        d.elMain.firstElementChild.textContent = '🚶';
-        d.elMain.className = 'flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-600/90 hover:bg-sky-500 text-white border border-white/60 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.42)] text-xs sm:text-sm font-semibold tracking-tight whitespace-nowrap cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95';
-        if (d.elClose) d.elClose.style.display = 'inline-flex';
-      } else {
-        if (lbl) lbl.textContent = `${d.name} 열기 [E]`;
-        d.elMain.firstElementChild.textContent = '🚪';
-        d.elMain.className = 'flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-700/85 hover:bg-emerald-600 text-white border border-white/50 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.42)] text-xs sm:text-sm font-semibold tracking-tight whitespace-nowrap cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95';
-        if (d.elClose) d.elClose.style.display = 'none';
-      }
-      d.elWrap.style.display = 'flex';
-      d.elWrap.style.left = sx.toFixed(1) + 'px';
-      d.elWrap.style.top  = sy.toFixed(1) + 'px';
+      if (d._vis !== true) { d.elWrap.style.display = 'flex'; d._vis = true; }
+      if (d._sx !== sx) { d.elWrap.style.left = sx + 'px'; d._sx = sx; }
+      if (d._sy !== sy) { d.elWrap.style.top = sy + 'px'; d._sy = sy; }
     }
   }
 
@@ -4674,11 +4674,11 @@
         d.open = (d === door) ? 1.0 : 0.0;
         d.target = (d === door) ? 1.0 : 0.0;
       }
-      player.x = 4.30;
+      player.x = 3.85;
       player.z = door.zClosed;
       player.yaw = Math.PI * 0.5; // Facing -X (into classroom)
-      player.pitch = -0.05;
-      enterGlideAnim = { t: 0, dur: 0.55, sx: 4.30, ex: 3.35, z: door.zClosed, yaw: Math.PI * 0.5 };
+      player.pitch = -0.04;
+      enterGlideAnim = { t: 0, dur: 0.36, sx: 3.85, ex: 3.25, z: door.zClosed, yaw: Math.PI * 0.5 };
       shadowDirty = true;
       sceneActive = true;
       lastTime = performance.now();
@@ -4694,6 +4694,7 @@
   }
 
   let lastTime = performance.now();
+  const fanHeadMat = M4.create(), fanSpinMat = M4.create();
   function frame(now) {
     rafScheduled = false;
     if (!sceneActive) return;
@@ -4724,7 +4725,7 @@
       const p = Math.min(1, exitWalkAnim.t / exitWalkAnim.dur);
       const ease = p * p * (3 - 2 * p);
       const d = exitWalkAnim.door;
-      player.x = exitWalkAnim.sx + (4.36 - exitWalkAnim.sx) * ease;
+      player.x = exitWalkAnim.sx + (4.08 - exitWalkAnim.sx) * ease;
       player.z = exitWalkAnim.sz + (d.zClosed - exitWalkAnim.sz) * ease;
       player.yaw = exitWalkAnim.syaw + (exitWalkAnim.eyaw - exitWalkAnim.syaw) * ease;
       player.pitch = exitWalkAnim.spitch * (1 - ease);
@@ -4962,7 +4963,6 @@
     }
 
     // Oscillating Ceiling Fans
-    const fanHeadMat = M4.create(), fanSpinMat = M4.create();
     for (let fi = 0; fi < fanAnchors.length; fi++) {
       const f = fanAnchors[fi];
       const osc = fansOn ? Math.sin(now * 0.00055 + fi * 1.4) * 0.55 : 0;

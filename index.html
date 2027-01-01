@@ -27,24 +27,20 @@
       border: 0;
       opacity: 0;
       pointer-events: none;
-      transform: scale(1.035);
-      transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-                  transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: opacity, transform;
+      transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity;
       z-index: 1;
     }
 
     .scene-frame.active {
       opacity: 1;
       pointer-events: auto;
-      transform: scale(1);
       z-index: 2;
     }
 
     .scene-frame.exiting {
       opacity: 0;
       pointer-events: none;
-      transform: scale(1.06);
       z-index: 3;
     }
 
@@ -53,8 +49,8 @@
       position: fixed; inset: 0; z-index: 40;
       pointer-events: none;
       opacity: 0;
-      background: radial-gradient(circle at 50% 50%, rgba(255, 253, 245, 0.42) 0%, rgba(226, 240, 252, 0.24) 60%, rgba(15, 23, 42, 0.12) 100%);
-      transition: opacity 0.26s ease-out;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 253, 245, 0.18) 0%, rgba(226, 240, 252, 0.10) 60%, rgba(15, 23, 42, 0.04) 100%);
+      transition: opacity 0.22s ease-out;
     }
     #threshold-veil.flash {
       opacity: 1;
@@ -118,8 +114,8 @@
 </head>
 <body>
   <div id="stage">
-    <iframe id="classroomFrame" class="scene-frame active" src="classroom.html?v=11" title="교실 3D"></iframe>
-    <iframe id="hallwayFrame" class="scene-frame" src="hallway.html?v=13" title="학교 복도 3D"></iframe>
+    <iframe id="classroomFrame" class="scene-frame active" src="classroom.html?v=12" title="교실 3D"></iframe>
+    <iframe id="hallwayFrame" class="scene-frame" src="hallway.html?v=14" title="학교 복도 3D"></iframe>
   </div>
 
   <div id="threshold-veil"></div>
@@ -208,13 +204,13 @@
         const doorLabel = doorId === 'back' ? '뒷문' : '앞문';
         showToast(`${currentRoom} 교실 ${doorLabel} → 학교 복도`);
 
-        setTimeout(() => { veil.classList.remove('flash'); }, 220);
+        setTimeout(() => { veil.classList.remove('flash'); }, 170);
         setTimeout(() => {
           classroomFrame.classList.remove('exiting');
           postTo(classroomFrame, { type: 'SET_ACTIVE', active: false });
           try { hallwayFrame.contentWindow.focus(); } catch (_) {}
           isTransitioning = false;
-        }, 560);
+        }, 400);
       }
 
       function transitionToClassroom(roomId = currentRoom, doorId = 'front', mood = currentMood) {
@@ -241,13 +237,13 @@
 
         showToast(`학교 복도 → ${currentRoom} 교실`);
 
-        setTimeout(() => { veil.classList.remove('flash'); }, 220);
+        setTimeout(() => { veil.classList.remove('flash'); }, 170);
         setTimeout(() => {
           hallwayFrame.classList.remove('exiting');
           postTo(hallwayFrame, { type: 'SET_ACTIVE', active: false });
           try { classroomFrame.contentWindow.focus(); } catch (_) {}
           isTransitioning = false;
-        }, 560);
+        }, 400);
       }
 
       window.addEventListener('message', (e) => {
