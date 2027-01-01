@@ -3175,14 +3175,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       { name: '정보실', x: 0, z: -3.2, yaw: 0 },
       { name: '계단(정보실 옆)', x: 0, z: -8.0, yaw: 0 },
       { name: '4-1', x: 0, z: -10.4, yaw: Math.PI / 2 },
-      { name: '4-2', x: 0, z: -19.2, yaw: 0 },
-      { name: '4-3', x: 0, z: -25.6, yaw: 0 },
-      { name: '교과실1·화장실', x: 0, z: -32.0, yaw: 0 },
-      { name: '특별실4·계단', x: 0, z: -38.4, yaw: 0 },
-      { name: '교과실2·화장실', x: 0, z: -44.8, yaw: 0 },
-      { name: '특별실3', x: 0, z: -51.2, yaw: 0 },
-      { name: '3-2·엘리베이터', x: 0, z: -57.6, yaw: 0 },
-      { name: '3-1 (3C1)', x: 0, z: -64.0, yaw: 0 },
+      { name: '4-2', x: 0, z: -16.8, yaw: Math.PI / 2 },
+      { name: '4-3', x: 0, z: -23.2, yaw: Math.PI / 2 },
+      { name: '교과실1·화장실', x: 0, z: -29.6, yaw: Math.PI / 2 },
+      { name: '특별실4·계단', x: 0, z: -36.0, yaw: Math.PI / 2 },
+      { name: '교과실2·화장실', x: 0, z: -42.4, yaw: Math.PI / 2 },
+      { name: '특별실3', x: 0, z: -48.8, yaw: Math.PI / 2 },
+      { name: '3-2·엘리베이터', x: 0, z: -55.2, yaw: Math.PI / 2 },
+      { name: '3-1 (3C1)', x: 0, z: -61.6, yaw: Math.PI / 2 },
       { name: '계단(3-1 옆)', x: 0, z: -68.8, yaw: 0 },
       { name: '사랑반', x: 0, z: -73.6, yaw: 0 },
       { name: '수직통로(과학실)', x: 4.6, z: 0, yaw: -Math.PI / 2 }
@@ -3298,10 +3298,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const r = 0.34;
       const doors = window.__classroomDoors || [];
       let inOpenDoor = false;
-      if (nx < -HALF_W + 0.45 && nx > -HALF_W - 0.85) {
+      if (nx < -HALF_W + 0.50 && nx > -HALF_W - 0.95) {
         for (let j = 0; j < doors.length; j++) {
           const d = doors[j];
-          if (d.open > 0.60 && Math.abs(nz - d.openingCenterZ) < 0.72) {
+          if (d.open > 0.55 && Math.abs(nz - d.doorCenterZ) < 0.96) {
             inOpenDoor = true;
             break;
           }
@@ -3778,10 +3778,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           }
           updateLocationHUD();
           // Detect physical walk-in through ANY open classroom doorway!
-          if (!isEnteringClassroom && camera.position.x < -HALF_W - 0.04) {
+          if (!isEnteringClassroom && camera.position.x < -HALF_W + 0.14) {
             for (let i = 0; i < doors.length; i++) {
               const d = doors[i];
-              if (d.open > 0.60 && Math.abs(camera.position.z - d.openingCenterZ) < 0.72) {
+              if (d.open > 0.55 && Math.abs(camera.position.z - d.doorCenterZ) < 0.96) {
                 triggerEnterClassroom(d.id);
                 break;
               }

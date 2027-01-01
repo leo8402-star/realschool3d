@@ -3017,24 +3017,28 @@
     addBoxMat(mbMatte, 5.88, 2.08, capZ, 3.0, 1.56, 0.12, hwWhiteCol);
   }
 
-  // Tall Oak Cabinet + Mini Basketball Hoop (3D Woven Net!) + Sculpted Cowboy Hat
+  // Tall Oak Cabinet (all rooms) + Mini Basketball Hoop & Cowboy Hat (4-1 classroom only!)
   const hoopZ = -0.64;
   addTexStatic(4.10, 1.02, hoopZ, 0.56, 2.04, 0.62, texOakWood, {
     uvScale: [1.0, 2.4], color: [0.96, 0.88, 0.76, 1], mat: [0.56, 0, 1, 0.18], bump: 0.12, collide: true, castShadow: true
   });
   addBoxMat(mbGloss, 4.12, 1.02, hoopZ, 0.52, 2.02, 0.64, [0.22, 0.23, 0.25, 1]);
-  addBoxMat(mbGloss, 3.80, 1.72, hoopZ, 0.025, 0.34, 0.46, [0.94, 0.95, 0.96, 1], { castShadow: true });
-  addBoxMat(mbGloss, 3.785, 1.72, hoopZ, 0.01, 0.16, 0.22, [0.15, 0.16, 0.18, 1]);
+
+  const mbHoop41Gloss = new MeshBuilder();
+  const mbHoop41Matte = new MeshBuilder();
+  mbHoop41Gloss.addBox(3.80, 1.72, hoopZ, 0.025, 0.34, 0.46, [0.94, 0.95, 0.96, 1]);
+  mbHoop41Gloss.addBox(3.785, 1.72, hoopZ, 0.01, 0.16, 0.22, [0.15, 0.16, 0.18, 1]);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     const rx = 3.66 + Math.cos(a) * 0.11, rz = hoopZ + Math.sin(a) * 0.11;
-    addBoxMat(mbGloss, rx, 1.59, rz, 0.024, 0.018, 0.055, [0.88, 0.26, 0.16, 1]);
-    addTransformedBox(mbGloss, 3.66 + Math.cos(a)*0.09, 1.48, hoopZ + Math.sin(a)*0.09, 0.008, 0.21, 0.008, a, 0.22, i%2===0 ? [0.95,0.95,0.95,1] : [0.84,0.22,0.22,1]);
+    mbHoop41Gloss.addBox(rx, 1.59, rz, 0.024, 0.018, 0.055, [0.88, 0.26, 0.16, 1]);
+    addTransformedBox(mbHoop41Gloss, 3.66 + Math.cos(a)*0.09, 1.48, hoopZ + Math.sin(a)*0.09, 0.008, 0.21, 0.008, a, 0.22, i%2===0 ? [0.95,0.95,0.95,1] : [0.84,0.22,0.22,1]);
   }
-  mbMatte.addCylinder(4.10, 2.055, hoopZ, 0.26, 0.28, 0.026, 16, [0.24, 0.19, 0.16, 1]);
-  mbMatte.addCylinder(4.10, 2.085, hoopZ, 0.145, 0.148, 0.024, 16, [0.14, 0.10, 0.08, 1]);
-  mbMatte.addCylinder(4.10, 2.14,  hoopZ, 0.105, 0.142, 0.12, 16, [0.22, 0.17, 0.14, 1]);
-
+  mbHoop41Matte.addCylinder(4.10, 2.055, hoopZ, 0.26, 0.28, 0.026, 16, [0.24, 0.19, 0.16, 1]);
+  mbHoop41Matte.addCylinder(4.10, 2.085, hoopZ, 0.145, 0.148, 0.024, 16, [0.14, 0.10, 0.08, 1]);
+  mbHoop41Matte.addCylinder(4.10, 2.14,  hoopZ, 0.105, 0.142, 0.12, 16, [0.22, 0.17, 0.14, 1]);
+  const hoop41GlossVAO = mbHoop41Gloss.build();
+  const hoop41MatteVAO = mbHoop41Matte.build();
 
   const staticMatteVAO = mbMatte.build(), staticGlossVAO = mbGloss.build();
   const staticMetalVAO = mbMetal.build(), staticGlassVAO = mbGlass.build(), staticShadowVAO = mbShadowOnly.build();
@@ -4766,6 +4770,10 @@
     drawMainMesh(staticMatteVAO, modelMat, { mat: [0.84, 0.0, 1.0, 0.14] });
     drawMainMesh(staticGlossVAO, modelMat, { mat: [0.28, 0.05, 1.0, 0.55] });
     drawMainMesh(staticMetalVAO, modelMat, { mat: [0.28, 0.68, 1.0, 0.75] });
+    if (currentRoomId === '4-1') {
+      drawMainMesh(hoop41MatteVAO, modelMat, { mat: [0.84, 0.0, 1.0, 0.14] });
+      drawMainMesh(hoop41GlossVAO, modelMat, { mat: [0.28, 0.05, 1.0, 0.55] });
+    }
 
     for (const s of texturedStatic) {
       M4.fromTRS(modelMat, s.x, s.y, s.z, s.ry, s.sx, s.sy, s.sz, s.rx);
