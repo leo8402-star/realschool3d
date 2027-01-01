@@ -164,21 +164,78 @@
       font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
     }
     #door41-close-btn:hover { background: rgba(30, 41, 59, 0.95); }
+
+    /* Floor selector bar (1F ~ 4F) */
+    #floor-bar { display: flex; gap: 4px; margin-top: 6px; }
+    .floor-btn {
+      flex: 1; background: rgba(30, 41, 59, 0.85); color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.30); border-radius: 6px;
+      padding: 4px 7px; font-size: 11px; font-weight: 700; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .floor-btn:hover { background: rgba(51, 65, 85, 0.95); color: #fff; }
+    .floor-btn.active {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff; border-color: rgba(125, 211, 252, 0.6);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
+    }
+
+    /* 3D-Projected Stairwell Floor Switch Prompt */
+    #stair-prompt {
+      position: fixed; left: 0; top: 0; z-index: 23;
+      transform: translate(-50%, -50%);
+      display: none; align-items: center; gap: 6px;
+      pointer-events: auto;
+    }
+    .stair-act-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 8px 13px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+      border: 1.5px solid rgba(250, 204, 21, 0.65);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+      font-size: 12.5px; font-weight: 700; white-space: nowrap;
+      cursor: pointer; transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .stair-act-btn:hover { transform: scale(1.05); background: rgba(30, 41, 59, 0.96); }
+    .stair-act-btn.up { border-color: rgba(56, 189, 248, 0.78); }
+    .stair-act-btn.down { border-color: rgba(251, 146, 60, 0.78); }
+
+    /* Quick floor transition flash */
+    #floor-fade {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(15, 23, 42, 0.55);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #floor-fade.show { opacity: 1; }
   </style>
 </head>
 <body>
   <div id="canvas-container"></div>
   <div id="crosshair"></div>
+  <div id="floor-fade"></div>
 
   <div id="door41-prompt">
     <button id="door41-main-btn" type="button"><span>🚪</span><span id="door41-btn-text">4-1 문 열기 [E]</span></button>
     <button id="door41-close-btn" type="button">닫기</button>
   </div>
 
+  <div id="stair-prompt">
+    <button id="stair-up-btn" class="stair-act-btn up" type="button">▲ 위층</button>
+    <button id="stair-down-btn" class="stair-act-btn down" type="button">▼ 아래층</button>
+  </div>
+
   <div id="hud-top">
     <div class="hud-card">
-      <div id="location-title">🏫 학교 복도 3D <button id="quality-btn" title="그래픽 품질 전환 (실시간 그림자·바닥 반사·광학 블룸)" style="font-size:10px;background:rgba(6,182,212,0.22);color:#67e8f9;border:1px solid rgba(103,232,249,0.45);border-radius:5px;padding:1px 6px;cursor:pointer;font-weight:700;margin-left:4px;">ULTRA</button></div>
-      <div id="location-sub">현재 위치: 정보실 앞 복도</div>
+      <div id="location-title">🏫 학교 복도 3D <span id="floor-badge" style="font-size:11px;color:#fbbf24;margin-left:2px;">3F</span> <button id="quality-btn" title="그래픽 품질 전환 (실시간 그림자·바닥 반사·광학 블룸)" style="font-size:10px;background:rgba(6,182,212,0.22);color:#67e8f9;border:1px solid rgba(103,232,249,0.45);border-radius:5px;padding:1px 6px;cursor:pointer;font-weight:700;margin-left:4px;">ULTRA</button></div>
+      <div id="location-sub">현재 위치: 3층 정보실 앞 복도</div>
+      <div id="floor-bar">
+        <button class="floor-btn" data-floor="1">1층</button>
+        <button class="floor-btn" data-floor="2">2층</button>
+        <button class="floor-btn active" data-floor="3">3층</button>
+        <button class="floor-btn" data-floor="4">4층</button>
+      </div>
       <div id="mood-bar">
         <button class="mood-btn active" data-mood="day">☀️ 맑은 낮</button>
         <button class="mood-btn" data-mood="sunset">🌇 방과후</button>
@@ -1975,14 +2032,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       });
 
       const notice = new THREE.Mesh(SHARED_GEO.doorNotice, matNoticePaper);
-      const ENTERABLE_ROOMS = new Set(['4-1', '4-2', '4-3', '교과실1', '특별실4', '교과실2', '특별실3', '3-2', '3-1']);
-      if (label && ENTERABLE_ROOMS.has(label)) {
+      const EXCLUDED_ROOMS = new Set([
+        '정보실', '사랑반', '연구실', '5·6연구실', '3·4연구실', '1·2연구실', '숙직실',
+        '조리원휴게실', '복지지원실', '다사랑꿈터4', '교직원휴게실', '교과전담실', '다사랑꿈터2'
+      ]);
+      const isLeftMainBay = (cx === -HALF_W && orient === 'z' && sideSign === -1);
+      if (isLeftMainBay || (label && !EXCLUDED_ROOMS.has(label))) {
         notice.position.set(0.04, 1.28, -sideSign * 0.028);
         if (sideSign > 0) notice.rotation.y = Math.PI;
         bayLeaves[0].add(notice);
         if (!window.__classroomDoors) window.__classroomDoors = [];
         window.__classroomDoors.push({
-          id: label,
+          id: label || '교실',
+          bayIdx: typeof window.__curBayIdx === 'number' ? window.__curBayIdx : -1,
           doorGrp,
           leaf0: bayLeaves[0],
           leaf1: bayLeaves[1],
@@ -2025,6 +2087,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const mount = new THREE.Mesh(SHARED_GEO.signMount, matStainless);
         mount.position.set(doorOffset - doorW / 2 - 0.14, 2.18, -sideSign * 0.10);
         grp.add(mount);
+        if (!window.__roomSigns) window.__roomSigns = [];
+        window.__roomSigns.push({
+          key: label,
+          bayIdx: (isLeftMainBay && typeof window.__curBayIdx === 'number') ? window.__curBayIdx : -1,
+          isLab: label === '연구실',
+          mat: signMat
+        });
       }
 
       grp.position.set(cx, 0, cz);
@@ -2451,6 +2520,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       landingFloor.position.set(cx + dirSign * (landingLen / 2), -0.07, cz);
       scene.add(landingFloor);
 
+      // Separate groups so 1F hides descending flight (NO down-stairs!) and 4F hides ascending flight (NO up-stairs!)
+      const downGrp = new THREE.Group();
+      const upGrp = new THREE.Group();
+      const downCapGrp = new THREE.Group(); // Shown ONLY on 1F
+      const upCapGrp = new THREE.Group();   // Shown ONLY on 4F
+      scene.add(downGrp, upGrp, downCapGrp, upCapGrp);
+
       // Descending terrazzo steps (solid risers down to lower mid-landing, zero gaps!)
       const numDown = includeUpFlight ? 8 : 7;
       const flightW = includeUpFlight ? (w * 0.47) : (w - 0.16);
@@ -2463,29 +2539,39 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const blockH = topY - (midY - 0.25);
         const step = new THREE.Mesh(new THREE.BoxGeometry(treadRun + 0.02, Math.max(0.18, blockH), flightW), matBaseboard);
         step.position.set(sx, topY - Math.max(0.18, blockH) / 2, downCenterZ);
-        scene.add(step);
+        downGrp.add(step);
         const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.014, flightW), matStainless);
         nosing.position.set(sx - dirSign * (treadRun / 2 - 0.02), topY + 0.007, downCenterZ);
-        scene.add(nosing);
+        downGrp.add(nosing);
       }
 
       // Solid lower mid-landing floor covering the bottom of the stairwell
       const lowerStart = landingLen + numDown * treadRun;
       const lowerFloor = new THREE.Mesh(new THREE.BoxGeometry(depth, 0.18, w), matFloorSub);
       lowerFloor.position.set(cx + dirSign * (depth / 2), midY - 0.09, cz);
-      scene.add(lowerFloor);
+      downGrp.add(lowerFloor);
 
       // Downward-sloping stainless handrail mounted flush on the left yellow wall
       const pDownA = new THREE.Vector3(cx + dirSign * landingLen, 0.80, cz - w / 2 + 0.14);
       const pDownB = new THREE.Vector3(cx + dirSign * lowerStart, midY + 0.80, cz - w / 2 + 0.14);
-      addTubeSegment(pDownA, pDownB, 0.02, matStainless);
+      const _dSeg = addTubeSegment(pDownA, pDownB, 0.02, matStainless); if (_dSeg) { scene.remove(_dSeg); downGrp.add(_dSeg); }
       [0.05, 0.50, 0.95].forEach(t => {
         const pt = new THREE.Vector3().lerpVectors(pDownA, pDownB, t);
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.10, 6), matStainless);
         post.rotation.x = Math.PI / 2;
         post.position.set(pt.x, pt.y, pt.z - 0.05);
-        scene.add(post);
+        downGrp.add(post);
       });
+
+      
+      // Clean 1F solid floor slab sealing the down-side opening (NO descending stairs on 1F!)
+      const cap1F = new THREE.Mesh(new THREE.BoxGeometry(depth - landingLen, 0.14, flightW + 0.04), matFloorSub);
+      cap1F.position.set(cx + dirSign * (landingLen + (depth - landingLen) / 2), -0.07, downCenterZ);
+      downCapGrp.add(cap1F);
+      const cap1FGuard = new THREE.Mesh(new THREE.BoxGeometry(depth - landingLen - 0.2, 0.88, 0.05), matWallYellow);
+      cap1FGuard.position.set(cx + dirSign * (landingLen + (depth - landingLen) / 2), 0.44, cz + 0.01);
+      downCapGrp.add(cap1FGuard);
+      downCapGrp.visible = false;
 
       if (includeUpFlight) {
         // =============================================================
@@ -2504,10 +2590,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const blockH = topY - (midY - 0.2);
           const step = new THREE.Mesh(new THREE.BoxGeometry(treadRun + 0.02, blockH, flightW), matBaseboard);
           step.position.set(sx, topY - blockH / 2, upCenterZ);
-          scene.add(step);
+          upGrp.add(step);
           const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.014, flightW), matStainless);
           nosing.position.set(sx - dirSign * (treadRun / 2 - 0.02), topY + 0.007, upCenterZ);
-          scene.add(nosing);
+          upGrp.add(nosing);
           if (i === 1 || i === 4 || i === 7) {
             const sticker = new THREE.Mesh(
               new THREE.PlaneGeometry(flightW * 0.84, 0.115),
@@ -2515,7 +2601,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             );
             sticker.position.set(sx - dirSign * (treadRun / 2 + 0.012), topY - treadRise * 0.5, upCenterZ);
             sticker.rotation.y = dirSign > 0 ? -Math.PI / 2 : Math.PI / 2;
-            scene.add(sticker);
+            upGrp.add(sticker);
           }
         }
 
@@ -2523,18 +2609,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const upperLandingX = cx + dirSign * (upEndDist + upLandingDepth / 2);
         const upperSlab = new THREE.Mesh(new THREE.BoxGeometry(upLandingDepth + 0.04, 0.18, w - 0.12), matFloorSub);
         upperSlab.position.set(upperLandingX, upY - 0.09, cz);
-        scene.add(upperSlab);
+        upGrp.add(upperSlab);
         // Clean white underside soffit for the upper landing slab
         const upperSoffit = new THREE.Mesh(new THREE.BoxGeometry(upLandingDepth + 0.04, 0.03, w - 0.12), matWallWhite);
         upperSoffit.position.set(upperLandingX, upY - 0.185, cz);
-        scene.add(upperSoffit);
+        upGrp.add(upperSoffit);
         // Clean terrazzo baseboard along upper landing back wall & right wall
         const upBackBB = new THREE.Mesh(new THREE.BoxGeometry(0.025, BASE_H, w - 0.16), matBaseboard);
         upBackBB.position.set(backX - dirSign * 0.095, upY + BASE_H / 2, cz);
-        scene.add(upBackBB);
+        upGrp.add(upBackBB);
         const upSideBB = new THREE.Mesh(new THREE.BoxGeometry(upLandingDepth, BASE_H, 0.025), matBaseboard);
         upSideBB.position.set(upperLandingX, upY + BASE_H / 2, cz + w / 2 - 0.09);
-        scene.add(upSideBB);
+        upGrp.add(upSideBB);
 
         // 3. Upper Return Flight (turns left at mid-landing and climbs smoothly flush into the 4th-floor deck at y = CEIL_H!)
         const numRet = 10;
@@ -2546,7 +2632,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const topY = upY + (i + 1) * treadRise;
           const step = new THREE.Mesh(new THREE.BoxGeometry(treadRun + 0.01, 0.17, flightW - 0.02), matBaseboard);
           step.position.set(sx, topY - 0.085, downCenterZ);
-          scene.add(step);
+          upGrp.add(step);
         }
         // Thick clean sloped white concrete soffit slab completely enclosing the return-flight underside (zero dark bleed!)
         const sofA = new THREE.Vector3(cx + dirSign * retStartDist, upY - 0.16, downCenterZ);
@@ -2556,68 +2642,68 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const soffit = new THREE.Mesh(new THREE.BoxGeometry(sofLen + 0.20, 0.20, flightW + 0.04), matWallWhite);
         soffit.position.copy(sofA).add(sofB).multiplyScalar(0.5);
         soffit.rotation.z = Math.atan2(sofDir.y, sofDir.x);
-        scene.add(soffit);
+        upGrp.add(soffit);
         // 4th floor upper deck seamlessly joined to the front hallway ceiling header (no floating gap!)
         const deck4F = new THREE.Mesh(new THREE.BoxGeometry(retEndDist + 0.24, 0.24, flightW + 0.08), matWallWhite);
         deck4F.position.set(cx + dirSign * (retEndDist / 2), CEIL_H + 0.02, downCenterZ);
-        scene.add(deck4F);
+        upGrp.add(deck4F);
 
         // 4. Sleek Center Stainless Balustrade separating down & up flights (sloped top & mid rails + vertical balusters!)
         const balZ = cz + 0.01;
         const pBalA = new THREE.Vector3(cx + dirSign * landingLen, 0.88, balZ);
         const pBalB = new THREE.Vector3(cx + dirSign * upEndDist, upY + 0.88, balZ);
-        addTubeSegment(pBalA, pBalB, 0.022, matStainless);
-        addTubeSegment(
+        const _b1 = addTubeSegment(pBalA, pBalB, 0.022, matStainless); if (_b1) { scene.remove(_b1); upGrp.add(_b1); }
+        const _b2 = addTubeSegment(
           new THREE.Vector3(pBalA.x, pBalA.y - 0.36, balZ),
           new THREE.Vector3(pBalB.x, pBalB.y - 0.36, balZ),
           0.014, matStainless
-        );
+        ); if (_b2) { scene.remove(_b2); upGrp.add(_b2); }
         // Vertical stainless balusters along ascending stair edge
         [0, 3, 6, 9].forEach(sIdx => {
           const bx = cx + dirSign * (landingLen + sIdx * treadRun);
           const by = sIdx * treadRise;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.90, 8), matStainless);
           post.position.set(bx, by + 0.45, balZ);
-          scene.add(post);
+          upGrp.add(post);
         });
         // Matching sloped stainless guardrail + vertical balusters along the upper return flight edge
         const retBalZ = cz - 0.05;
         const pRetA = new THREE.Vector3(cx + dirSign * retStartDist, upY + 0.88, retBalZ);
         const pRetB = new THREE.Vector3(cx + dirSign * retEndDist, retTopY + 0.88, retBalZ);
-        addTubeSegment(pRetA, pRetB, 0.022, matStainless);
-        addTubeSegment(
+        const _r1 = addTubeSegment(pRetA, pRetB, 0.022, matStainless); if (_r1) { scene.remove(_r1); upGrp.add(_r1); }
+        const _r2 = addTubeSegment(
           new THREE.Vector3(pRetA.x, pRetA.y - 0.36, retBalZ),
           new THREE.Vector3(pRetB.x, pRetB.y - 0.36, retBalZ),
           0.014, matStainless
-        );
+        ); if (_r2) { scene.remove(_r2); upGrp.add(_r2); }
         [0, 3, 6, 10].forEach(sIdx => {
           const bx = cx + dirSign * (retStartDist - sIdx * treadRun);
           const by = upY + sIdx * treadRise;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.90, 8), matStainless);
           post.position.set(bx, by + 0.45, retBalZ);
-          scene.add(post);
+          upGrp.add(post);
         });
         // Short horizontal connector linking up-flight balustrade to return-flight balustrade at landing
-        addTubeSegment(pBalB, pRetA, 0.022, matStainless);
+        const _bc = addTubeSegment(pBalB, pRetA, 0.022, matStainless); if (_bc) { scene.remove(_bc); upGrp.add(_bc); }
 
         // 5. Ascending Stainless Wall Handrail on Right Yellow Wall + horizontal extension across upper landing
         const wallRZ = cz + w / 2 - 0.14;
         const pUpA = new THREE.Vector3(cx + dirSign * landingLen, 0.84, wallRZ);
         const pUpB = new THREE.Vector3(cx + dirSign * upEndDist, upY + 0.84, wallRZ);
         const pUpC = new THREE.Vector3(backX - dirSign * 0.22, upY + 0.84, wallRZ);
-        addTubeSegment(pUpA, pUpB, 0.02, matStainless);
-        addTubeSegment(pUpB, pUpC, 0.02, matStainless);
+        const _u1 = addTubeSegment(pUpA, pUpB, 0.02, matStainless); if (_u1) { scene.remove(_u1); upGrp.add(_u1); }
+        const _u2 = addTubeSegment(pUpB, pUpC, 0.02, matStainless); if (_u2) { scene.remove(_u2); upGrp.add(_u2); }
         [0.18, 0.55, 0.92].forEach(t => {
           const pt = new THREE.Vector3().lerpVectors(pUpA, pUpB, t);
           const brk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.10, 6), matStainless);
           brk.rotation.x = Math.PI / 2;
           brk.position.set(pt.x, pt.y, pt.z + 0.05);
-          scene.add(brk);
+          upGrp.add(brk);
         });
         const brkLand = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.10, 6), matStainless);
         brkLand.rotation.x = Math.PI / 2;
         brkLand.position.set(cx + dirSign * (upEndDist + upLandingDepth * 0.55), upY + 0.84, wallRZ + 0.05);
-        scene.add(brkLand);
+        upGrp.add(brkLand);
 
         // 6. Framed student watercolor artworks neatly hung on the right upper wall above the landing (never blocking window!)
         [0.45, 1.15].forEach((off, i) => {
@@ -2625,11 +2711,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const az = cz + w / 2 - 0.10;
           const frame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.035), matWoodDark);
           frame.position.set(ax, upY + 1.38, az);
-          scene.add(frame);
+          upGrp.add(frame);
           const art = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 0.04), ART_MATS[i % ART_MATS.length]);
           art.position.set(ax, upY + 1.38, az - 0.005);
-          scene.add(art);
+          upGrp.add(art);
         });
+      
+        // Clean 4F solid floor slab sealing the up-side opening (NO ascending stairs on 4F!)
+        const cap4F = new THREE.Mesh(new THREE.BoxGeometry(depth - landingLen, 0.14, flightW + 0.04), matFloorSub);
+        cap4F.position.set(cx + dirSign * (landingLen + (depth - landingLen) / 2), -0.07, upCenterZ);
+        upCapGrp.add(cap4F);
+        const cap4FGuard = new THREE.Mesh(new THREE.BoxGeometry(depth - landingLen - 0.2, 0.88, 0.05), matWallYellow);
+        cap4FGuard.position.set(cx + dirSign * (landingLen + (depth - landingLen) / 2), 0.44, cz + 0.01);
+        upCapGrp.add(cap4FGuard);
+        const cap4FCeil = new THREE.Mesh(new THREE.BoxGeometry(depth, 0.14, w), matCeiling);
+        cap4FCeil.position.set(cx + dirSign * (depth / 2), CEIL_H, cz);
+        upCapGrp.add(cap4FCeil);
+        upCapGrp.visible = false;
       } else {
         // Framed watercolor artworks below landing window for down-only stairwells
         [-0.46, 0.46].forEach((oz, i) => {
@@ -2650,6 +2748,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const sLed = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.03, 0.36), matLightPanel);
       sLed.position.set(cx + dirSign * (includeUpFlight ? 3.85 : 1.5), wallTop - 0.08, cz);
       scene.add(sLed);
+    
+      // Register stairwell for interactive floor switching & 1F/4F direction rules
+      if (!window.__stairwells) window.__stairwells = [];
+      const stLabel = cz > -15 ? "동편 계단" : (cz > -48 ? "중앙 계단" : "서편 계단");
+      window.__stairwells.push({
+        name: stLabel,
+        worldX: cx,
+        worldZ: cz,
+        dirSign,
+        downGrp,
+        upGrp,
+        downCapGrp,
+        upCapGrp
+      });
     }
 
     // Stairs + 연구실 (across from 특별실4: 계단 on the left, 연구실 on the right)
@@ -2729,7 +2841,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const panel = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.14), matBlackPlastic);
       panel.position.set(cx - 0.01, 1.34, cz - 1.06);
       scene.add(panel);
-      const ind = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.28, 0.11), new THREE.MeshBasicMaterial({ map: indTex }));
+      const indMat = new THREE.MeshBasicMaterial({ map: indTex });
+      window.__elevIndMat = indMat;
+      const ind = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.28, 0.11), indMat);
       ind.position.set(cx - 0.012, 1.38, cz - 1.06);
       scene.add(ind);
 
@@ -2863,7 +2977,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       { name: '4-3', len: ROOM_LEN },
       { name: '교과실1', len: ROOM_LEN },
       { name: '특별실4', len: ROOM_LEN },
-      { name: '교과실2', len: ROOM_LEN },
+      { name: '영어실', len: ROOM_LEN },
       { name: '특별실3', len: ROOM_LEN },
       { name: '3-2', len: ROOM_LEN },
       { name: '3-1', len: ROOM_LEN },
@@ -2925,6 +3039,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // Left Wall (-X): Classrooms + Multi-Story Stairwells (4-1 left & 3-1/사랑반 both include ascending upper flights!)
     MAIN_BAYS.forEach((bay, idx) => {
+      window.__curBayIdx = idx;
       if (bay.isStair) {
         addDetailedStairwell(-HALF_W, bay.cz, bay.len, -1, true);
       } else {
@@ -3471,12 +3586,61 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
     });
 
-    // Pre-render static minimap corridors & Korean labels ONCE to offscreen canvas (eliminates 20+ fillText/frame!)
+    // =========================================================
+    // 11B. MULTI-FLOOR DATA (1F ~ 4F, exact match to user floor plan!)
+    //      1F: NO descending stairs | 2F & 3F: UP + DOWN | 4F: NO ascending stairs
+    // =========================================================
+    let currentFloor = 3;
+    const FLOOR_DATA = {
+      4: {
+        bays: ['복지지원실', '계단(동편)', '5-3', '5-2', '5-1', '5특별실', '교과실2', '6특별실', '체력단련실', '6-2', '6-1', '계단(서편)', '교과전담실'],
+        lab: '5·6연구실',
+        subLabel: '상담실·제2PC실',
+        subEnd: '제2PC실',
+        opp1: '화장실1', opp2: '화장실2',
+        hasUp: false, hasDown: true
+      },
+      3: {
+        bays: ['정보실', '계단(동편)', '4-1', '4-2', '4-3', '교과실1', '4특별실', '영어실', '3특별실', '3-2', '3-1', '계단(서편)', '사랑반'],
+        lab: '3·4연구실',
+        subLabel: '정보·과학자료실',
+        subEnd: '과학실',
+        opp1: '화장실1', opp2: '화장실2',
+        hasUp: true, hasDown: true
+      },
+      2: {
+        bays: ['다사랑꿈터4', '계단(동편)', '2특별실', '2-2', '2-1', '늘봄지원실', '회의실', '특수 행복반', '1-2', '1-1', '꿈끼배움터', '계단(서편)', '교직원휴게실'],
+        lab: '1·2연구실',
+        subLabel: '2층 동편 복도',
+        subEnd: '도서실',
+        opp1: '화장실1', opp2: '화장실2',
+        hasUp: true, hasDown: true
+      },
+      1: {
+        bays: ['조리원휴게실', '계단(동편)', '급식실(동)', '급식실(서)', '방송실', '상담실', '교무실', '행정실', '교장실', '보건실', '다사랑꿈터3', '계단(서편)', '다사랑꿈터2'],
+        lab: '숙직실',
+        subLabel: '보일러·유류창고',
+        subEnd: '급식실',
+        opp1: '화장실', opp2: '인쇄·문서고',
+        hasUp: true, hasDown: false
+      }
+    };
+
+    const signTexCache = new Map();
+    function getCachedSignTex(label) {
+      if (!signTexCache.has(label)) signTexCache.set(label, createSignTexture(label));
+      return signTexCache.get(label);
+    }
+
     const mmStaticCanvas = document.createElement('canvas');
     mmStaticCanvas.width = mm.width;
     mmStaticCanvas.height = mm.height;
     const msctx = mmStaticCanvas.getContext('2d');
-    (() => {
+
+    function renderMinimapStatic() {
+      const fd = FLOOR_DATA[currentFloor];
+      msctx.clearRect(0, 0, mm.width, mm.height);
+
       const pTop = worldToMap(-HALF_W, 1.4);
       const pBot = worldToMap(HALF_W, -MAIN_LEN);
       msctx.fillStyle = '#334155';
@@ -3488,27 +3652,28 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       msctx.font = '9px sans-serif';
       msctx.textAlign = 'right';
-      MAIN_BAYS.forEach((bay) => {
+      MAIN_BAYS.forEach((bay, idx) => {
         const pt = worldToMap(-HALF_W, bay.cz);
+        const label = fd.bays[idx] || bay.name;
         msctx.fillStyle = bay.isStair ? '#facc15' : '#cbd5e1';
-        msctx.fillText(bay.name, pt.mx - 3, pt.my + 3);
+        msctx.fillText(label, pt.mx - 3, pt.my + 3);
       });
 
       msctx.textAlign = 'left';
       msctx.fillStyle = '#f472b6';
-      msctx.fillText('화장실1', worldToMap(HALF_W, -32.0).mx + 3, worldToMap(HALF_W, -32.0).my + 3);
-      msctx.fillText('화장실2', worldToMap(HALF_W, -44.8).mx + 3, worldToMap(HALF_W, -44.8).my + 3);
+      msctx.fillText(fd.opp1, worldToMap(HALF_W, -32.0).mx + 3, worldToMap(HALF_W, -32.0).my + 3);
+      msctx.fillText(fd.opp2, worldToMap(HALF_W, -44.8).mx + 3, worldToMap(HALF_W, -44.8).my + 3);
       msctx.fillStyle = '#facc15';
-      msctx.fillText('계단·연구실', worldToMap(HALF_W, -38.4).mx + 3, worldToMap(HALF_W, -38.4).my + 3);
+      msctx.fillText(`계단·${fd.lab}`, worldToMap(HALF_W, -38.4).mx + 3, worldToMap(HALF_W, -38.4).my + 3);
       msctx.fillStyle = '#fb923c';
       msctx.fillText('엘리베이터', worldToMap(HALF_W, -57.6).mx + 3, worldToMap(HALF_W, -57.6).my + 3);
 
       msctx.fillStyle = '#67e8f9';
       msctx.textAlign = 'center';
-      msctx.fillText('정보·과학자료실', 96, 33);
+      msctx.fillText(fd.subLabel, 96, 33);
       msctx.textAlign = 'left';
-      msctx.fillText('과학실', worldToMap(HALF_W + SUB_LEN, 0).mx + 4, worldToMap(HALF_W + SUB_LEN, 0).my + 3);
-    })();
+      msctx.fillText(fd.subEnd, worldToMap(HALF_W + SUB_LEN, 0).mx + 4, worldToMap(HALF_W + SUB_LEN, 0).my + 3);
+    }
 
     let lastMmX = 9999, lastMmZ = 9999, lastMmYaw = 9999;
     function drawMinimap() {
@@ -3546,11 +3711,102 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const d = Math.hypot(camera.position.x - zn.x, camera.position.z - zn.z);
         if (d < bestDist) { bestDist = d; best = zn; }
       });
-      locSub.textContent = `현재 위치: ${best.name} 앞 복도`;
+      locSub.textContent = `현재 위치: ${currentFloor}층 ${best.name} 앞 복도`;
       Array.from(tpBar.children).forEach((btn, idx) => {
         btn.classList.toggle('active', ZONES[idx] === best);
       });
     }
+
+    function setFloor(floorNum, fromStairName = null) {
+      const f = Math.max(1, Math.min(4, Number(floorNum) || 3));
+      const fd = FLOOR_DATA[f];
+      currentFloor = f;
+
+      const fade = document.getElementById('floor-fade');
+      if (fade && fromStairName) {
+        fade.classList.add('show');
+        setTimeout(() => fade.classList.remove('show'), 210);
+      }
+
+      // 1. Update floor buttons & badge
+      const badge = document.getElementById('floor-badge');
+      if (badge) badge.textContent = `${f}F`;
+      document.querySelectorAll('.floor-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.floor) === f);
+      });
+
+      // 2. Apply EXACT 1F / 4F stairwell direction rules!
+      //    1F: NO descending stairs (downGrp hidden, downCapGrp seals floor)
+      //    4F: NO ascending stairs  (upGrp hidden, upCapGrp seals ceiling/floor)
+      (window.__stairwells || []).forEach(st => {
+        st.downGrp.visible = fd.hasDown;
+        st.downCapGrp.visible = !fd.hasDown;
+        st.upGrp.visible = fd.hasUp;
+        st.upCapGrp.visible = !fd.hasUp;
+      });
+
+      // 3. Swap projecting room sign textures & enterable door IDs dynamically
+      (window.__roomSigns || []).forEach(rs => {
+        if (rs.bayIdx >= 0 && fd.bays[rs.bayIdx]) {
+          rs.mat.map = getCachedSignTex(fd.bays[rs.bayIdx]);
+          rs.mat.needsUpdate = true;
+        } else if (rs.isLab) {
+          rs.mat.map = getCachedSignTex(fd.lab);
+          rs.mat.needsUpdate = true;
+        }
+      });
+      (window.__classroomDoors || []).forEach(d => {
+        if (d.bayIdx >= 0 && fd.bays[d.bayIdx]) {
+          d.id = fd.bays[d.bayIdx];
+        }
+        // Reset doors closed on floor switch
+        d.open = 0.0; d.target = 0.0;
+        d.leaf0.position.x = d.baseX0;
+      });
+
+      // 4. Update elevator LED indicator ("1"~"4")
+      if (window.__elevIndMat) {
+        const arrows = f === 1 ? '▲' : (f === 4 ? '▼' : '▲ ▼');
+        window.__elevIndMat.map = createSignTexture(String(f), arrows, '#0f172a', '#fb923c');
+        window.__elevIndMat.needsUpdate = true;
+      }
+
+      // 5. Update teleport bar labels dynamically
+      const tpBtns = Array.from(tpBar.children);
+      ZONES.forEach((zn, i) => {
+        if (i < 13 && fd.bays[i]) {
+          zn.name = fd.bays[i];
+          if (tpBtns[i]) tpBtns[i].textContent = fd.bays[i];
+        } else if (i === 13) {
+          zn.name = fd.subEnd;
+          if (tpBtns[i]) tpBtns[i].textContent = `동편(${fd.subEnd})`;
+        }
+      });
+
+      // 6. If arriving via a stairwell, place player right in front of that same stairwell!
+      if (fromStairName) {
+        const st = (window.__stairwells || []).find(s => s.name === fromStairName);
+        if (st) {
+          camera.position.set(st.dirSign < 0 ? -0.15 : 0.15, EYE_HEIGHT, st.worldZ);
+          yaw = st.dirSign < 0 ? Math.PI / 2 : -Math.PI / 2;
+          pitch = 0;
+          velX = 0; velZ = 0;
+        }
+      }
+
+      renderMinimapStatic();
+      lastMmX = 9999; // force minimap redraw
+      updateLocationHUD();
+      reflDirty = true;
+      renderer.shadowMap.needsUpdate = true;
+    }
+
+    document.querySelectorAll('.floor-btn').forEach(btn => {
+      btn.addEventListener('click', () => setFloor(Number(btn.dataset.floor)));
+    });
+
+    // Apply initial 3F state immediately (clean signs, minimap, teleport labels, stairs)
+    setFloor(3);
 
     // ULTRA <-> HIGH quality toggle button
     const qualityBtn = document.getElementById('quality-btn');
@@ -3739,6 +3995,78 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       door41PromptEl.style.display = 'flex';
       door41PromptEl.style.left = sx.toFixed(1) + 'px';
       door41PromptEl.style.top = sy.toFixed(1) + 'px';
+    }
+
+    const stairPromptEl = document.getElementById('stair-prompt');
+    const stairUpBtn = document.getElementById('stair-up-btn');
+    const stairDownBtn = document.getElementById('stair-down-btn');
+    const stairAnchor = new THREE.Vector3();
+    let activeStairObj = null;
+
+    if (stairUpBtn) {
+      stairUpBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      stairUpBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (activeStairObj && currentFloor < 4) {
+          setFloor(currentFloor + 1, activeStairObj.name);
+        }
+      });
+    }
+    if (stairDownBtn) {
+      stairDownBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      stairDownBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (activeStairObj && currentFloor > 1) {
+          setFloor(currentFloor - 1, activeStairObj.name);
+        }
+      });
+    }
+
+    function updateStairPrompt() {
+      if (!stairPromptEl || !sceneActive || isEnteringClassroom || !overlay.classList.contains('hidden')) {
+        if (stairPromptEl) stairPromptEl.style.display = 'none';
+        activeStairObj = null;
+        return;
+      }
+      const sts = window.__stairwells || [];
+      let best = null, bestDist = 5.4;
+      for (let i = 0; i < sts.length; i++) {
+        const s = sts[i];
+        const d = Math.hypot(camera.position.x - s.worldX, camera.position.z - s.worldZ);
+        if (d < bestDist) { bestDist = d; best = s; }
+      }
+      if (!best) {
+        stairPromptEl.style.display = 'none';
+        activeStairObj = null;
+        return;
+      }
+      stairAnchor.set(best.worldX - best.dirSign * 0.25, 1.52, best.worldZ);
+      stairAnchor.project(camera);
+      if (stairAnchor.z < -1 || stairAnchor.z > 1) {
+        stairPromptEl.style.display = 'none';
+        activeStairObj = null;
+        return;
+      }
+      const sx = (stairAnchor.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-stairAnchor.y * 0.5 + 0.5) * window.innerHeight;
+      if (sx < 85 || sx > window.innerWidth - 85 || sy < 72 || sy > window.innerHeight - 82) {
+        stairPromptEl.style.display = 'none';
+        activeStairObj = null;
+        return;
+      }
+      activeStairObj = best;
+      const fd = FLOOR_DATA[currentFloor];
+      if (stairUpBtn) {
+        stairUpBtn.style.display = fd.hasUp ? 'inline-flex' : 'none';
+        if (fd.hasUp) stairUpBtn.textContent = `▲ ${currentFloor + 1}층 (${best.name})`;
+      }
+      if (stairDownBtn) {
+        stairDownBtn.style.display = fd.hasDown ? 'inline-flex' : 'none';
+        if (fd.hasDown) stairDownBtn.textContent = `▼ ${currentFloor - 1}층 (${best.name})`;
+      }
+      stairPromptEl.style.display = 'flex';
+      stairPromptEl.style.left = sx.toFixed(1) + 'px';
+      stairPromptEl.style.top = sy.toFixed(1) + 'px';
     }
 
     function scheduleNextFrame() {
@@ -3938,6 +4266,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       drawMinimap();
       updateClassroomDoorPrompt();
+      updateStairPrompt();
 
       if (ultraMode) {
         // 1. Keep 1024px PCFSoft directional shadow frustum centered on player's corridor zone (4m snapped to eliminate stutter)
