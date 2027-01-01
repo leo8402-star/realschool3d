@@ -3248,7 +3248,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         pCeil.position.set(midX, CEIL_H, cz);
         grp.add(pCeil);
 
-        const led = new THREE.Mesh(new THREE.BoxGeometry(Math.min(depth * 0.55, 1.6), 0.03, 0.42), matLightEmissive);
+        const led = new THREE.Mesh(new THREE.BoxGeometry(Math.min(depth * 0.55, 1.6), 0.03, 0.42), matLightPanel);
         led.position.set(midX, CEIL_H - 0.02, cz);
         grp.add(led);
 
@@ -3302,7 +3302,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       });
 
       // Bright sunlit outdoor backdrop just outside the glass doors
-      const extBg = new THREE.Mesh(new THREE.PlaneGeometry(openW + 1.2, CEIL_H + 0.4), matExteriorView);
+      const extBg = new THREE.Mesh(new THREE.PlaneGeometry(openW + 1.2, CEIL_H + 0.4), matSkyRight);
       extBg.position.set(endX + dirSign * 0.18, CEIL_H / 2, cz);
       extBg.rotation.y = dirSign > 0 ? -Math.PI / 2 : Math.PI / 2;
       grp.add(extBg);
@@ -4631,7 +4631,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // Freeze world matrices of static architectural meshes to eliminate redundant per-frame matrix updates
     scene.updateMatrixWorld(true);
     const dynamicSet = new Set([camera, reflCamera, sunLight, sunLight.target, followLightA, followLightB]);
-    (window.__classroomDoors || []).forEach(d => { if (d.leaf0) dynamicSet.add(d.leaf0); });
+    (window.__classroomDoors || []).forEach(d => {
+      if (d.leaf0) {
+        dynamicSet.add(d.leaf0);
+        d.leaf0.matrixAutoUpdate = true;
+        d.leaf0.traverse(ch => { dynamicSet.add(ch); ch.matrixAutoUpdate = true; });
+      }
+    });
     scene.traverse(obj => {
       if (obj !== scene && !dynamicSet.has(obj)) {
         obj.matrixAutoUpdate = false;
