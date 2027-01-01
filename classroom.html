@@ -1489,8 +1489,117 @@
     ctx.fillRect(0, h - woodBot - 8, w, woodBot + 8);
   }, false);
 
-  // Real perspective-rectified HD photo textures (TV monitor screen kept untouched!)
-  const texFlag        = loadPhotoTex('flag',        [240, 240, 240, 255], false);
+  // Ultra-HD 1536x1024 Official Framed Taegeukgi (대한민국 국기법 3:2 공식 작도 비율 + 원목·금테 액자)
+  const texFlag = makeCanvasTex(1536, 1024, (ctx, W, H) => {
+    // 1. Dark walnut wooden outer frame with subtle bevel
+    const fGrad = ctx.createLinearGradient(0, 0, W, H);
+    fGrad.addColorStop(0, '#4a301e');
+    fGrad.addColorStop(0.5, '#382315');
+    fGrad.addColorStop(1, '#2a190e');
+    ctx.fillStyle = fGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const frame = 44;
+    // Outer bevel highlight & shadow
+    ctx.strokeStyle = 'rgba(255,228,196,0.22)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(6, 6, W - 12, H - 12);
+
+    // Thin gold inner fillet around flag mat
+    ctx.strokeStyle = '#c8a252';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(frame - 6, frame - 6, W - (frame - 6) * 2, H - (frame - 6) * 2);
+
+    // 2. Crisp white flag canvas (exact 3:2 ratio inside frame)
+    const fx = frame, fy = frame;
+    const fw = W - frame * 2, fh = H - frame * 2;
+    ctx.fillStyle = '#fcfcfa';
+    ctx.fillRect(fx, fy, fw, fh);
+
+    // Subtle silk fabric weave texture
+    ctx.fillStyle = 'rgba(180,185,192,0.045)';
+    for (let y = fy; y < fy + fh; y += 4) ctx.fillRect(fx, y, fw, 1);
+
+    // Official Taegeukgi geometry (centered at cx, cy, unit u = fh / 24)
+    const cx = fx + fw * 0.5;
+    const cy = fy + fh * 0.5;
+    const R = fh * 0.25; // Taegeuk radius = H/4
+    const diagAngle = Math.atan2(fh, fw); // ~33.69 deg
+
+    // 3. Taegeuk (Red upper-right #CD2E3A, Blue lower-left #0047A0)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(diagAngle);
+
+    // Full blue base circle
+    ctx.fillStyle = '#0047A0';
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Upper red semicircle (y <= 0 in rotated frame)
+    ctx.fillStyle = '#CD2E3A';
+    ctx.beginPath();
+    ctx.arc(0, 0, R, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Left red small circle (-R/2, 0) & right blue small circle (+R/2, 0)
+    ctx.fillStyle = '#CD2E3A';
+    ctx.beginPath();
+    ctx.arc(-R * 0.5, 0, R * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0047A0';
+    ctx.beginPath();
+    ctx.arc(R * 0.5, 0, R * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 4. Four Trigrams (건·곤·감·리) at exact official spacing
+    const barLen = R;          // H/4
+    const barThick = R / 6;    // H/24
+    const barGap = R / 12;     // H/48
+    const splitGap = R / 12;   // H/48
+    const innerDist = R * 1.5; // R + R/2
+
+    function drawTrigram(angle, bars) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.fillStyle = '#111111';
+      for (let i = 0; i < 3; i++) {
+        const x = innerDist + i * (barThick + barGap);
+        if (bars[i] === 1) {
+          ctx.fillRect(x, -barLen * 0.5, barThick, barLen);
+        } else {
+          const half = (barLen - splitGap) * 0.5;
+          ctx.fillRect(x, -barLen * 0.5, barThick, half);
+          ctx.fillRect(x, splitGap * 0.5, barThick, half);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Top-left: 건 (乾) [1,1,1], Bottom-right: 곤 (坤) [0,0,0]
+    // Top-right: 감 (坎) [0,1,0], Bottom-left: 리 (離) [1,0,1]
+    drawTrigram(Math.PI + diagAngle, [1, 1, 1]); // 건 (top-left)
+    drawTrigram(diagAngle,           [0, 0, 0]); // 곤 (bottom-right)
+    drawTrigram(-diagAngle,          [0, 1, 0]); // 감 (top-right)
+    drawTrigram(Math.PI - diagAngle, [1, 0, 1]); // 리 (bottom-left)
+
+    // 5. Soft glass frame shadow + diagonal glass reflection sheen
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(fx + 5, fy + 5, fw - 10, fh - 10);
+    const sheen = ctx.createLinearGradient(fx, fy, fx + fw * 0.65, fy + fh);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.14)');
+    sheen.addColorStop(0.32, 'rgba(255,255,255,0.04)');
+    sheen.addColorStop(0.38, 'rgba(255,255,255,0.0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.03)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(fx, fy, fw, fh);
+  }, false);
   const texWoodFloor   = loadPhotoTex('woodFloor',   [195, 152, 104, 255], true);
   const texCeiling     = loadPhotoTex('ceiling',     [232, 230, 224, 255], true);
   const texOakWood     = loadPhotoTex('oakWood',     [188, 144, 96, 255], true);
