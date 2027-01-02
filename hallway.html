@@ -316,6 +316,31 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
+    // Procedural Indoor RoomEnvironment IBL via PMREMGenerator (baked once at startup -> zero per-frame GPU cost!)
+    try {
+      const pmremGen = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x8893a2);
+      const envBoxMat = new THREE.MeshBasicMaterial({ color: 0xd8dfe8, side: THREE.BackSide });
+      envScene.add(new THREE.Mesh(new THREE.BoxGeometry(16, 10, 16), envBoxMat));
+      // Warm daylight window wall (+X) + soft warm terrazzo floor bounce (-Y) + cool-white ceiling LED panels (+Y)
+      const winPanel = new THREE.Mesh(new THREE.PlaneGeometry(12, 5), new THREE.MeshBasicMaterial({ color: 0xfff5e4 }));
+      winPanel.position.set(7.8, 1.0, 0); winPanel.rotation.y = -Math.PI / 2;
+      envScene.add(winPanel);
+      const floorBounce = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.MeshBasicMaterial({ color: 0x7b756c }));
+      floorBounce.position.set(0, -4.8, 0); floorBounce.rotation.x = -Math.PI / 2;
+      envScene.add(floorBounce);
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xf4f9ff });
+      [-3.5, 0, 3.5].forEach(ez => {
+        const lp = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.2), ledMat);
+        lp.position.set(0, 4.8, ez); lp.rotation.x = Math.PI / 2;
+        envScene.add(lp);
+      });
+      const envRT = pmremGen.fromScene(envScene, 0.04);
+      scene.environment = envRT.texture;
+      pmremGen.dispose();
+    } catch (_) {}
+
     // 16x anisotropic filtering is virtually free on GPU TMUs and drastically sharpens oblique floors/walls!
     const MAX_ANISO = Math.min(16, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 8);
     let ultraMode = true;
@@ -1556,73 +1581,73 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     const matFloor = new THREE.MeshStandardMaterial({
       map: mainTerrazzo.map, roughnessMap: mainTerrazzo.roughMap,
-      normalMap: mainTerrazzo.normalMap, normalScale: new THREE.Vector2(0.56, 0.56),
-      roughness: 0.34, metalness: 0.08, envMapIntensity: 0.85
+      normalMap: mainTerrazzo.normalMap, normalScale: new THREE.Vector2(0.58, 0.58),
+      roughness: 0.36, metalness: 0.06, envMapIntensity: 1.05
     });
     attachPlanarFloorReflection(matFloor);
 
     const matFloorSub = new THREE.MeshStandardMaterial({
       map: subTerrazzo.map, roughnessMap: subTerrazzo.roughMap,
-      normalMap: subTerrazzo.normalMap, normalScale: new THREE.Vector2(0.56, 0.56),
-      roughness: 0.34, metalness: 0.08, envMapIntensity: 0.85
+      normalMap: subTerrazzo.normalMap, normalScale: new THREE.Vector2(0.58, 0.58),
+      roughness: 0.36, metalness: 0.06, envMapIntensity: 1.05
     });
     attachPlanarFloorReflection(matFloorSub);
 
-    // Rich tactile Korean school rolled-plaster painted walls
+    // Rich tactile Korean school rolled-plaster painted walls (matte finish contrasting with floor & brushed steel)
     const matWallWhite = new THREE.MeshStandardMaterial({
       map: wallWhitePBR.map, roughnessMap: wallWhitePBR.roughMap,
       normalMap: wallWhitePBR.normalMap, normalScale: new THREE.Vector2(0.88, 0.88),
-      roughness: 0.88, metalness: 0.02
+      roughness: 0.90, metalness: 0.0, envMapIntensity: 0.35
     });
     const matWallMint = new THREE.MeshStandardMaterial({
       map: wallMintPBR.map, roughnessMap: wallMintPBR.roughMap,
       normalMap: wallMintPBR.normalMap, normalScale: new THREE.Vector2(0.95, 0.95),
-      roughness: 0.50, metalness: 0.05, envMapIntensity: 0.72
+      roughness: 0.85, metalness: 0.0, envMapIntensity: 0.38
     });
     const matWallYellow = new THREE.MeshStandardMaterial({
       map: wallYellowPBR.map, roughnessMap: wallYellowPBR.roughMap,
       normalMap: wallYellowPBR.normalMap, normalScale: new THREE.Vector2(0.92, 0.92),
-      roughness: 0.54, metalness: 0.04, envMapIntensity: 0.65
+      roughness: 0.85, metalness: 0.0, envMapIntensity: 0.38
     });
     const matWallRoomSide = new THREE.MeshStandardMaterial({
-      map: wallWhitePBR.map, color: 0xd4dde4, roughness: 0.90, metalness: 0.0
+      map: wallWhitePBR.map, color: 0xd4dde4, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.30
     });
     const matBaseboard = new THREE.MeshStandardMaterial({
-      map: baseboardTex, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.68
+      map: baseboardTex, roughness: 0.42, metalness: 0.06, envMapIntensity: 0.72
     });
     // Authentic white acoustic ceiling tiles (텍스 타일) for main corridor + sub corridor
     const matCeiling = new THREE.MeshStandardMaterial({
       map: ceilTileMainPBR.map, normalMap: ceilTileMainPBR.normalMap, normalScale: new THREE.Vector2(0.68, 0.68),
-      color: 0xffffff, emissive: 0xeef3f8, emissiveIntensity: 0.14, roughness: 0.90
+      color: 0xffffff, emissive: 0xeef3f8, emissiveIntensity: 0.10, roughness: 0.92, envMapIntensity: 0.30
     });
     const matCeilingSub = new THREE.MeshStandardMaterial({
       map: ceilTileSubPBR.map, normalMap: ceilTileSubPBR.normalMap, normalScale: new THREE.Vector2(0.68, 0.68),
-      color: 0xffffff, emissive: 0xeef3f8, emissiveIntensity: 0.14, roughness: 0.90
+      color: 0xffffff, emissive: 0xeef3f8, emissiveIntensity: 0.10, roughness: 0.92, envMapIntensity: 0.30
     });
     const matCeilBeam = new THREE.MeshStandardMaterial({
       map: wallWhitePBR.map, normalMap: wallWhitePBR.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
-      color: 0xeef2f6, emissive: 0xe2e8f0, emissiveIntensity: 0.08, roughness: 0.88
+      color: 0xeef2f6, emissive: 0xe2e8f0, emissiveIntensity: 0.06, roughness: 0.90, envMapIntensity: 0.30
     });
 
     const matWood = new THREE.MeshStandardMaterial({
       map: woodPBR.map, roughnessMap: woodPBR.roughMap,
-      normalMap: woodPBR.normalMap, normalScale: new THREE.Vector2(0.64, 0.64),
-      roughness: 0.48, metalness: 0.04, envMapIntensity: 0.72
+      normalMap: woodPBR.normalMap, normalScale: new THREE.Vector2(0.66, 0.66),
+      roughness: 0.44, metalness: 0.02, envMapIntensity: 0.78
     });
     const matWoodDark = new THREE.MeshStandardMaterial({
       map: woodDarkPBR.map, roughnessMap: woodDarkPBR.roughMap,
       normalMap: woodDarkPBR.normalMap, normalScale: new THREE.Vector2(0.68, 0.68),
-      roughness: 0.52, metalness: 0.04, envMapIntensity: 0.68
+      roughness: 0.48, metalness: 0.02, envMapIntensity: 0.72
     });
     const matWoodCubbyDark = new THREE.MeshStandardMaterial({ map: woodDarkPBR.map, color: 0x69472c, roughness: 0.86 });
     const matWindowPVC = new THREE.MeshStandardMaterial({
       map: woodPvcPBR.map, normalMap: woodPvcPBR.normalMap, normalScale: new THREE.Vector2(0.42, 0.42),
-      roughness: 0.40, metalness: 0.05, envMapIntensity: 0.72
+      roughness: 0.42, metalness: 0.04, envMapIntensity: 0.70
     });
 
     const matGlassClear = new THREE.MeshStandardMaterial({
       color: 0xeaf4ff, transparent: true, opacity: 0.11,
-      roughness: 0.06, metalness: 0.12, envMapIntensity: 0.90
+      roughness: 0.06, metalness: 0.12, envMapIntensity: 1.05
     });
     const matGlassFrosted = new THREE.MeshStandardMaterial({
       color: 0xe5edf4, transparent: true, opacity: 0.50, roughness: 0.62, metalness: 0.04
@@ -1630,9 +1655,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     const brushedSteelTex = createBrushedMetalTexture();
     const matStainless = new THREE.MeshStandardMaterial({
-      map: brushedSteelTex, color: 0xe6ecf2, roughness: 0.22, metalness: 0.88, envMapIntensity: 1.30
+      map: brushedSteelTex, color: 0xe6ecf2, roughness: 0.26, metalness: 0.82, envMapIntensity: 1.35
     });
-    const matMetalDark = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.36, metalness: 0.72 });
+    const matMetalDark = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.30, metalness: 0.75, envMapIntensity: 1.15 });
     const matConcreteExt = new THREE.MeshStandardMaterial({ color: 0xcbd2d9, roughness: 0.88 });
     const matPipeBlue = new THREE.MeshStandardMaterial({ color: 0x3b72c4, roughness: 0.38, metalness: 0.10 });
     const matPipeWhite = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.45 });
@@ -1775,12 +1800,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     };
 
     // =========================================================
-    // 4. LIGHTING SYSTEM (MULTI-MOOD + CAMERA-FOLLOWING REAL-TIME SHADOWS)
+    // 4. LIGHTING SYSTEM (WARM DAYLIGHT VS COOL CEILING LED + SINGLE SHADOW CASTER)
     // =========================================================
-    const hemiLight = new THREE.HemisphereLight(0xf6faff, 0x828c99, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0xf4f9ff, 0x7c828c, 0.56);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff6e6, 1.45);
+    const sunLight = new THREE.DirectionalLight(0xfff1d8, 1.65);
     sunLight.position.set(14, 7.6, 4);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(1024, 1024);
@@ -1796,15 +1821,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     scene.add(sunLight);
     scene.add(sunLight.target);
 
-    const fillLight = new THREE.DirectionalLight(0xdcebff, 0.34);
+    const fillLight = new THREE.DirectionalLight(0xdcebff, 0.26);
     fillLight.position.set(-10, 6, 10);
     scene.add(fillLight);
 
-    // 2 lightweight camera-following ceiling lights (identical illumination to 8 static lights, 75% less fragment shader cost!)
-    const followLightA = new THREE.PointLight(0xf8fbff, 0.45, 20, 1.35);
+    // 2 lightweight cool-white camera-following ceiling LED lights (no shadows -> 75% less GPU cost!)
+    const followLightA = new THREE.PointLight(0xeef6ff, 0.52, 20, 1.35);
     followLightA.position.set(0, 2.82, -2);
     scene.add(followLightA);
-    const followLightB = new THREE.PointLight(0xf8fbff, 0.45, 20, 1.35);
+    const followLightB = new THREE.PointLight(0xeef6ff, 0.52, 20, 1.35);
     followLightB.position.set(0, 2.82, -14);
     scene.add(followLightB);
     const ceilingPointLights = [followLightA, followLightB];

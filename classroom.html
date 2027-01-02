@@ -500,7 +500,7 @@
     if (base.a < 0.03) discard;
 
     if (uIsShadowQuad > 0.5) {
-      outColor = vec4(0.025, 0.018, 0.010, base.a * 0.72);
+      outColor = vec4(0.020, 0.014, 0.008, base.a * 0.82);
       return;
     }
 
@@ -513,11 +513,11 @@
     }
     if (uEmissive > 1.5) {
       // Pure exterior blue sky & blazing sun (unaffected by indoor fluorescent light switch)
-      outColor = vec4(clamp(albedo * 0.74, 0.0, 1.0), base.a);
+      outColor = vec4(clamp(albedo * 0.76, 0.0, 1.0), base.a);
       return;
     }
     if (uEmissive > 0.5) {
-      vec3 em = albedo * mix(0.22, 2.35, uLightsOn);
+      vec3 em = albedo * mix(0.22, 2.40, uLightsOn);
       outColor = vec4(clamp(em * 0.5, 0.0, 1.0), base.a);
       return;
     }
@@ -544,43 +544,43 @@
     float metal = clamp(uMat.y, 0.0, 1.0);
     float envStr = uMat.w;
 
-    // Room Architectural Corner AO (8.8m x 9.1m)
+    // Room Architectural Corner AO (8.8m x 9.1m — crisp DSLR wall/ceiling/floor crease depth!)
     float ao = 1.0;
     if (uMat.z > 0.5 && vWorldPos.x > -4.45 && vWorldPos.x < 4.45) {
       float dx = 4.4 - abs(vWorldPos.x);
       float dz = 4.55 - abs(vWorldPos.z);
       float dyFloor = max(0.0, vWorldPos.y);
       float dyCeil = max(0.0, 2.85 - vWorldPos.y);
-      float edgeX = smoothstep(0.0, 0.68, dx);
-      float edgeZ = smoothstep(0.0, 0.68, dz);
-      float edgeY = smoothstep(0.0, 0.42, min(dyFloor, dyCeil));
-      ao = mix(0.65, 1.0, edgeX * edgeZ) * mix(0.73, 1.0, max(edgeY, min(edgeX, edgeZ)));
+      float edgeX = smoothstep(0.0, 0.72, dx);
+      float edgeZ = smoothstep(0.0, 0.72, dz);
+      float edgeY = smoothstep(0.0, 0.46, min(dyFloor, dyCeil));
+      ao = mix(0.58, 1.0, edgeX * edgeZ) * mix(0.68, 1.0, max(edgeY, min(edgeX, edgeZ)));
     }
 
     // Soft Shadow Map
     vec3 Lsun = normalize(uSunDir);
     float shadow = calcShadow(vShadowPos, N, Lsun);
-    float sunVis = mix(0.28, 1.0, shadow);
+    float sunVis = mix(0.24, 1.0, shadow);
 
-    // 1. Hemisphere Indirect Radiosity Bounce (Warm honey-oak floor bounce + Window daylight gradient)
+    // 1. Hemisphere Indirect Radiosity Bounce (Warm honey-oak floor bounce + Natural window daylight gradient)
     float upFactor = N.y * 0.5 + 0.5;
-    vec3 bounceFloor = vec3(0.47, 0.40, 0.32) * uAmbientTint;
-    vec3 bounceCeil  = vec3(0.55, 0.60, 0.65) * uAmbientTint;
+    vec3 bounceFloor = vec3(0.46, 0.37, 0.27) * uAmbientTint;
+    vec3 bounceCeil  = vec3(0.52, 0.58, 0.65) * uAmbientTint;
     vec3 hemi = mix(bounceFloor, bounceCeil, upFactor);
     if (N.y < -0.5) {
-      hemi += vec3(0.52, 0.53, 0.55) * mix(0.45, 1.0, uLightsOn);
+      hemi += vec3(0.46, 0.48, 0.52) * mix(0.42, 0.92, uLightsOn);
     }
     float winGrad = smoothstep(4.5, -4.4, vWorldPos.x);
     float winSide = smoothstep(-0.3, 0.85, -N.x);
-    hemi += uWinCol * ((0.12 + 0.14 * uBlindsOpen) + (0.22 + 0.25 * uBlindsOpen) * winGrad * (0.4 + 0.6 * winSide));
-    hemi *= mix(0.45 + 0.26 * uBlindsOpen, 0.87 + 0.10 * uBlindsOpen, uLightsOn);
+    hemi += uWinCol * ((0.11 + 0.15 * uBlindsOpen) + (0.25 + 0.28 * uBlindsOpen) * winGrad * (0.4 + 0.6 * winSide));
+    hemi *= mix(0.42 + 0.26 * uBlindsOpen, 0.78 + 0.12 * uBlindsOpen, uLightsOn);
 
-    // 2. Direct Key Sunlight / Window Directional Light
+    // 2. Direct Key Sunlight / Warm Window Directional Light
     float diffSun = max(dot(N, Lsun), 0.0);
     vec3 Hsun = normalize(Lsun + V);
-    float specPow = mix(180.0, 14.0, rough * rough);
-    float specSun = pow(max(dot(N, Hsun), 0.0), specPow) * (0.11 + 0.42 * (1.0 - rough));
-    vec3 directCol = uSunCol * sunVis;
+    float specPow = mix(190.0, 14.0, rough * rough);
+    float specSun = pow(max(dot(N, Hsun), 0.0), specPow) * (0.12 + 0.46 * (1.0 - rough));
+    vec3 directCol = uSunCol * vec3(1.04, 0.97, 0.88) * sunVis;
 
     // 2b. Analytical Streaming Window Sunlight Patch through 2x 4-Pane Window Bays!
     if (uBlindsOpen > 0.01 && vWorldPos.x > -4.38 && vWorldPos.x < 4.42 && Lsun.x < -0.15) {
@@ -604,7 +604,7 @@
         float yMask = smoothstep(0.99, 1.06, wHit.y) * (1.0 - smoothstep(openTop - 0.07, openTop + 0.03, wHit.y)) * transom;
         float distFade = 1.0 - smoothstep(2.6, 10.0, tWin) * 0.38;
         float patchMask = zMask * yMask * distFade * uBlindsOpen;
-        vec3 sunBeamCol = uSunCol * vec3(1.58, 1.40, 1.08) * patchMask * shadow;
+        vec3 sunBeamCol = uSunCol * vec3(1.62, 1.42, 1.08) * patchMask * shadow;
         directCol += sunBeamCol;
       }
     }
@@ -612,7 +612,7 @@
     vec3 diffTotal = directCol * diffSun;
     vec3 specTotal = directCol * specSun;
 
-    // 3. 4 Wide Balanced Overhead Ceiling Light Pairs (even lighting across 9.1m classroom, fast on all GPUs)
+    // 3. 4 Cool-White Overhead Ceiling LED Light Pairs (natural cool/warm balance with window daylight!)
     if (uLightsOn > 0.5) {
       vec3 lp[4];
       lp[0] = vec3(-1.95, 2.75, -2.34);
@@ -625,23 +625,23 @@
         vec3 L = Lv / max(dist, 0.001);
         float att = 1.0 / (1.0 + 0.12 * dist * dist);
         float ndl = max(dot(N, L), 0.0);
-        float localVis = mix(0.60, 1.0, shadow);
-        vec3 lc = vec3(0.98, 0.99, 1.02) * 0.50 * att * localVis;
+        float localVis = mix(0.56, 1.0, shadow);
+        vec3 lc = vec3(0.93, 0.97, 1.05) * 0.52 * att * localVis;
         diffTotal += lc * ndl;
         vec3 H = normalize(L + V);
-        specTotal += lc * pow(max(dot(N, H), 0.0), specPow) * (0.12 + 0.45 * (1.0 - rough));
+        specTotal += lc * pow(max(dot(N, H), 0.0), specPow) * (0.14 + 0.48 * (1.0 - rough));
       }
     }
 
-    // 4. Controlled Fresnel & Environment Reflections (roughness-attenuated so floor NEVER looks foggy!)
-    vec3 F0 = mix(vec3(0.03), albedo, metal);
+    // 4. Controlled Fresnel & Environment Reflections (roughness-attenuated so floor & brushed steel shine naturally!)
+    vec3 F0 = mix(vec3(0.035), albedo, metal);
     vec3 F = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NdotV, 5.0);
     vec3 R = reflect(-V, N);
     vec3 envCol = sampleClassroomEnv(vWorldPos, R, rough, uLightsOn);
-    vec3 envSpec = envCol * F * (1.0 - rough * 0.78) * envStr * ao;
+    vec3 envSpec = envCol * F * (1.0 - rough * 0.72) * envStr * ao;
 
     vec3 kD = (vec3(1.0) - F * 0.65) * (1.0 - metal);
-    vec3 hdr = (kD * albedo * (hemi * ao + diffTotal)) + (specTotal * mix(vec3(1.0), albedo, metal) * 0.52) + envSpec;
+    vec3 hdr = (kD * albedo * (hemi * ao + diffTotal)) + (specTotal * mix(vec3(1.0), albedo, metal) * 0.56) + envSpec;
 
     if (uHighlight > 1.5) {
       float rim = pow(1.0 - NdotV, 2.1);
@@ -2777,10 +2777,10 @@
 
   // FLOOR & CEILING (Unstretched proportional UVs for 8.8m x 9.5m classroom!)
   addTexStatic(0, -0.04, 0, ROOM_W, 0.08, ROOM_D, texWoodFloor, {
-    uvScale: [4.2, 4.62], mat: [0.35, 0.0, 1.0, 0.28], bump: 0.17
+    uvScale: [4.2, 4.62], mat: [0.38, 0.0, 1.0, 0.42], bump: 0.22
   });
   addTexStatic(0, ROOM_H + 0.04, 0, ROOM_W, 0.08, ROOM_D, texCeiling, {
-    uvScale: [3.6, 3.89], color: [1.04, 1.04, 1.03, 1], mat: [0.92, 0.0, 1.0, 0.04], bump: 0.14
+    uvScale: [3.6, 3.89], color: [1.03, 1.03, 1.02, 1], mat: [0.93, 0.0, 1.0, 0.03], bump: 0.16
   });
   // Central structural ceiling beam + subtle perimeter crown molding
   addBoxMat(mbMatte, 0, ROOM_H - 0.08, 0.05, ROOM_W, 0.16, 0.36, [0.93, 0.93, 0.91, 1]);
@@ -2823,9 +2823,9 @@
   addBoxMat(mbGloss, 0, 1.125, -4.732, ROOM_W, 0.026, 0.024, chairRail); // clean chair-rail molding
   addBoxMat(mbMatte, 0, 0.045, -4.73, ROOM_W, 0.09, 0.025, baseWood);
 
-  // HD 2048px Front Chalkboard + 3D Walnut Outer Frame Molding
+  // HD 2048px Front Chalkboard + 3D Walnut Outer Frame Molding (matte slate finish)
   addTexStatic(0.15, 1.66, -3.84 - DZ, 5.65, 1.28, 0.06, texFrontBoard, {
-    mat: [0.38, 0.0, 1.0, 0.32], bump: 0.08, castShadow: true
+    mat: [0.88, 0.0, 1.0, 0.05], bump: 0.08, castShadow: true
   });
   const frontBoardStatic = texturedStatic[texturedStatic.length - 1];
   const frameWood = [0.36, 0.24, 0.16, 1];
@@ -3675,26 +3675,62 @@
     const linDamp = Math.exp(-8.5 * dt), angDamp = Math.exp(-9.0 * dt);
     let maxSlideSpeed = 0;
 
+    let anyActive = !!draggedObj || !!(selectedObj && keys['KeyR']);
     for (const m of movables) {
-      m.x += m.vx * dt; m.z += m.vz * dt; m.angle += m.omega * dt;
-      m.vx *= linDamp; m.vz *= linDamp; m.omega *= angDamp;
-      m.vTiltX += (-95 * m.tiltX - 14 * m.vTiltX) * dt;
-      m.vTiltZ += (-95 * m.tiltZ - 14 * m.vTiltZ) * dt;
-      m.tiltX = Math.max(-0.14, Math.min(0.14, m.tiltX + m.vTiltX * dt));
-      m.tiltZ = Math.max(-0.14, Math.min(0.14, m.tiltZ + m.vTiltZ * dt));
-
-      const sp = Math.hypot(m.vx, m.vz);
-      if (sp > maxSlideSpeed) maxSlideSpeed = sp;
-      if (sp < 0.002) { m.vx = 0; m.vz = 0; }
-      if (Math.abs(m.omega) < 0.002) m.omega = 0;
+      if (m.vx !== 0 || m.vz !== 0 || m.omega !== 0) {
+        m.x += m.vx * dt; m.z += m.vz * dt; m.angle += m.omega * dt;
+        m.vx *= linDamp; m.vz *= linDamp; m.omega *= angDamp;
+        const sp = Math.hypot(m.vx, m.vz);
+        if (sp > maxSlideSpeed) maxSlideSpeed = sp;
+        if (sp < 0.002) { m.vx = 0; m.vz = 0; }
+        if (Math.abs(m.omega) < 0.002) m.omega = 0;
+        if (m.vx !== 0 || m.vz !== 0 || m.omega !== 0) anyActive = true;
+      }
+      if (m.tiltX !== 0 || m.tiltZ !== 0 || m.vTiltX !== 0 || m.vTiltZ !== 0) {
+        m.vTiltX += (-95 * m.tiltX - 14 * m.vTiltX) * dt;
+        m.vTiltZ += (-95 * m.tiltZ - 14 * m.vTiltZ) * dt;
+        m.tiltX = Math.max(-0.14, Math.min(0.14, m.tiltX + m.vTiltX * dt));
+        m.tiltZ = Math.max(-0.14, Math.min(0.14, m.tiltZ + m.vTiltZ * dt));
+        if (Math.abs(m.tiltX) < 0.0005 && Math.abs(m.vTiltX) < 0.002) { m.tiltX = 0; m.vTiltX = 0; }
+        if (Math.abs(m.tiltZ) < 0.0005 && Math.abs(m.vTiltZ) < 0.002) { m.tiltZ = 0; m.vTiltZ = 0; }
+      }
     }
 
-    for (let iter = 0; iter < 4; iter++) {
+    // Player-to-object broadphase: only test furniture within immediate reach of the player
+    const walkCheckRadiusSq = 2.25; // 1.5m radius
+    if (mode === 'walk') {
+      for (const m of movables) {
+        const dx = player.x - m.x, dz = player.z - m.z;
+        if (dx * dx + dz * dz > walkCheckRadiusSq) continue;
+        const c = Math.cos(m.angle), s = Math.sin(m.angle);
+        const lx = dx*c - dz*s, lz = dx*s + dz*c;
+        const clx = Math.max(-m.hw, Math.min(m.hw, lx)), clz = Math.max(-m.hd, Math.min(m.hd, lz));
+        const dlx = lx - clx, dlz = lz - clz, dist = Math.hypot(dlx, dlz);
+        if (dist < player.radius) {
+          anyActive = true;
+          const nxL = dist > 1e-4 ? dlx/dist : 0, nzL = dist > 1e-4 ? dlz/dist : 1;
+          const nx = nxL*c + nzL*s, nz = -nxL*s + nzL*c, ov = player.radius - dist;
+          const pw = Math.min(0.88, 7.5 / (m.mass + 4.0));
+          m.x -= nx*ov*pw; m.z -= nz*ov*pw;
+          player.x += nx*ov*(1-pw); player.z += nz*ov*(1-pw);
+          const boost = shovePressed ? 3.8 : 1.75;
+          const dvx = -nx * boost * (10 / (m.mass + 5)), dvz = -nz * boost * (10 / (m.mass + 5));
+          m.vx += dvx; m.vz += dvz;
+          applyWobble(m, dvx * 0.45, dvz * 0.45);
+          m.omega += (clx*nzL - clz*nxL) * 7.5 * dt;
+        }
+      }
+    }
+
+    const iters = anyActive ? 3 : 0;
+    for (let iter = 0; iter < iters; iter++) {
       for (let i = 0; i < movables.length; i++) {
         const a = movables[i];
+        const aMoving = (a.vx !== 0 || a.vz !== 0 || a.omega !== 0 || a === draggedObj);
         const rA = Math.max(a.hw, a.hd);
         for (let j = i + 1; j < movables.length; j++) {
           const b = movables[j];
+          if (!aMoving && b.vx === 0 && b.vz === 0 && b.omega === 0 && b !== draggedObj) continue;
           const maxR = rA + Math.max(b.hw, b.hd) + 0.35;
           if (Math.abs(a.x - b.x) > maxR || Math.abs(a.z - b.z) > maxR) continue;
           const hit = satOBB(a, b);
@@ -3717,6 +3753,7 @@
         }
       }
       for (const m of movables) {
+        if (m.vx === 0 && m.vz === 0 && m.omega === 0 && m !== draggedObj) continue;
         for (const sc of staticColliders) {
           const hit = satOBB(m, { x: sc.x, z: sc.z, hw: sc.hw, hd: sc.hd, angle: 0 });
           if (hit) {
@@ -3734,9 +3771,12 @@
         if (m.z < -ROOM_D/2 + ez) { m.z = -ROOM_D/2 + ez; if (m.vz < 0) m.vz = 0; }
         if (m.z >  ROOM_D/2 - ez) { m.z =  ROOM_D/2 - ez; if (m.vz > 0) m.vz = 0; }
       }
-      if (mode === 'walk') {
+    }
+    if (mode === 'walk') {
+      if (anyActive) {
         for (const m of movables) {
           const dx = player.x - m.x, dz = player.z - m.z;
+          if (dx * dx + dz * dz > walkCheckRadiusSq) continue;
           const c = Math.cos(m.angle), s = Math.sin(m.angle);
           const lx = dx*c - dz*s, lz = dx*s + dz*c;
           const clx = Math.max(-m.hw, Math.min(m.hw, lx)), clz = Math.max(-m.hd, Math.min(m.hd, lz));
@@ -3744,16 +3784,10 @@
           if (dist < player.radius) {
             const nxL = dist > 1e-4 ? dlx/dist : 0, nzL = dist > 1e-4 ? dlz/dist : 1;
             const nx = nxL*c + nzL*s, nz = -nxL*s + nzL*c, ov = player.radius - dist;
-            const pw = Math.min(0.88, 7.5 / (m.mass + 4.0));
-            m.x -= nx*ov*pw; m.z -= nz*ov*pw;
-            player.x += nx*ov*(1-pw); player.z += nz*ov*(1-pw);
-            const boost = shovePressed ? 3.8 : 1.75;
-            const dvx = -nx * boost * (10 / (m.mass + 5)), dvz = -nz * boost * (10 / (m.mass + 5));
-            m.vx += dvx; m.vz += dvz;
-            applyWobble(m, dvx * 0.45, dvz * 0.45);
-            m.omega += (clx*nzL - clz*nxL) * 7.5 * dt;
+            player.x += nx * ov; player.z += nz * ov;
           }
         }
+      }
         for (const sc of staticColliders) {
           const clx = Math.max(sc.x-sc.hw, Math.min(sc.x+sc.hw, player.x));
           const clz = Math.max(sc.z-sc.hd, Math.min(sc.z+sc.hd, player.z));
@@ -3772,7 +3806,6 @@
         }
         player.x = Math.max(-ROOM_W/2+0.34, Math.min(maxPlayerX, player.x));
         player.z = Math.max(-ROOM_D/2+0.34, Math.min(ROOM_D/2-0.34, player.z));
-      }
     }
     updateSlideAudio(maxSlideSpeed);
   }
@@ -4920,11 +4953,11 @@
     drawMainMesh(unitBox, modelMat, { tex: skyTex, emissive: 2, mat: [1, 0, 0, 0] });
 
     M4.identity(modelMat);
-    drawMainMesh(staticMatteVAO, modelMat, { mat: [0.84, 0.0, 1.0, 0.14] });
+    drawMainMesh(staticMatteVAO, modelMat, { mat: [0.90, 0.0, 1.0, 0.05] });
     drawMainMesh(staticGlossVAO, modelMat, { mat: [0.28, 0.05, 1.0, 0.55] });
-    drawMainMesh(staticMetalVAO, modelMat, { mat: [0.28, 0.68, 1.0, 0.75] });
+    drawMainMesh(staticMetalVAO, modelMat, { mat: [0.30, 0.75, 1.0, 0.85] });
     if (currentRoomId === '4-1') {
-      drawMainMesh(hoop41MatteVAO, modelMat, { mat: [0.84, 0.0, 1.0, 0.14] });
+      drawMainMesh(hoop41MatteVAO, modelMat, { mat: [0.88, 0.0, 1.0, 0.06] });
       drawMainMesh(hoop41GlossVAO, modelMat, { mat: [0.28, 0.05, 1.0, 0.55] });
     }
 
@@ -4942,11 +4975,11 @@
       M4.fromTRS(modelMat, -4.39, blindY, bay.zc, 0, 0.025, blindH, bay.sz);
       drawMainMesh(unitBox, modelMat, {
         tex: texBlinds, uvScale: [1, Math.max(0.05, blindH / 1.57)],
-        mat: [0.68, 0.0, 0.25, 0.12], bump: 0.22
+        mat: [0.86, 0.0, 0.25, 0.05], bump: 0.24
       });
       // Weighted aluminum bottom rail at lower edge of roller blind
       M4.fromTRS(modelMat, -4.385, blindBot - 0.01, bay.zc, 0, 0.035, 0.024, bay.sz + 0.02);
-      drawMainMesh(unitBox, modelMat, { tint: [0.82, 0.84, 0.86, 1], mat: [0.35, 0.45, 0.4, 0.45] });
+      drawMainMesh(unitBox, modelMat, { tint: [0.82, 0.84, 0.86, 1], mat: [0.30, 0.72, 0.4, 0.70] });
     }
 
     // Flush Wall-Attached Colored Rectangles with Baked Text (ZERO Floating!)
@@ -4956,7 +4989,7 @@
       const hl = it === selectedWallItem ? 2 : (it === hoveredWallItem ? 1 : 0);
       M4.fromTRS(modelMat, wx, wy, wz, it.surf.ry, it.w, it.h, 1.0);
       drawMainMesh(wallPlateMesh, modelMat, {
-        tex: it.tex, highlight: hl, mat: [0.76, 0.0, 0.85, 0.08]
+        tex: it.tex, highlight: hl, mat: [0.82, 0.0, 0.85, 0.06]
       });
     }
     // Live Flush Ghost Preview when hovering a valid solid wall in Wall Attachment Mode
@@ -4964,7 +4997,7 @@
       const [px, py, pz] = wallItemWorldPos(wallPreview, wallItems.length + 1);
       M4.fromTRS(modelMat, px, py, pz, wallPreview.surf.ry, wallPreview.w, wallPreview.h, 1.0);
       drawMainMesh(wallPlateMesh, modelMat, {
-        tex: previewTex, tint: [1, 1, 1, 0.78], highlight: 1, mat: [0.76, 0.0, 0.5, 0.08]
+        tex: previewTex, tint: [1, 1, 1, 0.78], highlight: 1, mat: [0.82, 0.0, 0.5, 0.06]
       });
     }
 
@@ -4979,8 +5012,12 @@
       drawMainMesh(fanBladesMesh, modelMat, { mat: [0.30, 0.05, 0.1, 0.38] });
     }
 
-    // Soft Ground Contact Shadows under Movables
+    // Soft Ground Contact Shadows under ALL Static Cabinets/Lockers & Movable Furniture (Zero Floating!)
     gl.depthMask(false);
+    for (const sc of staticColliders) {
+      M4.fromTRS(modelMat, sc.x, 0.003, sc.z, 0, sc.hw * 2.24, 1, sc.hd * 2.24);
+      drawMainMesh(shadowQuad, modelMat, { tex: texShadow, shadowQuad: true });
+    }
     for (const m of movables) {
       M4.fromTRS(modelMat, m.x, 0.004, m.z, m.angle, m.shadowScale[0], 1, m.shadowScale[1]);
       drawMainMesh(shadowQuad, modelMat, { tex: texShadow, shadowQuad: true });
@@ -4992,17 +5029,17 @@
       const hl = (m === selectedObj || m === draggedObj) ? 2 : (m === hoveredObj ? 1 : 0);
       if (m.type === 'desk') {
         M4.fromTRS(modelMat, m.x, 0, m.z, m.angle, 1, 1, 1, m.tiltX, m.tiltZ);
-        drawMainMesh(deskParts.surf, modelMat, { tex: texDeskTop, highlight: hl, mat: [0.34, 0.0, 0.7, 0.36], bump: 0.08 });
-        drawMainMesh(deskParts.top, modelMat, { highlight: hl, mat: [0.42, 0.0, 0.7, 0.28] });
-        drawMainMesh(deskParts.metal, modelMat, { highlight: hl, mat: [0.30, 0.65, 0.7, 0.72] });
-        if (m.prop === 'backpack') drawMainMesh(backpackMesh, modelMat, { highlight: hl, mat: [0.78, 0.0, 0.6, 0.15] });
-        else if (m.prop === 'notebook') drawMainMesh(notebookMesh, modelMat, { highlight: hl, mat: [0.65, 0.0, 0.6, 0.18] });
+        drawMainMesh(deskParts.surf, modelMat, { tex: texDeskTop, highlight: hl, mat: [0.36, 0.0, 0.7, 0.38], bump: 0.08 });
+        drawMainMesh(deskParts.top, modelMat, { highlight: hl, mat: [0.46, 0.0, 0.7, 0.24] });
+        drawMainMesh(deskParts.metal, modelMat, { highlight: hl, mat: [0.30, 0.75, 0.7, 0.85] });
+        if (m.prop === 'backpack') drawMainMesh(backpackMesh, modelMat, { highlight: hl, mat: [0.82, 0.0, 0.6, 0.10] });
+        else if (m.prop === 'notebook') drawMainMesh(notebookMesh, modelMat, { highlight: hl, mat: [0.72, 0.0, 0.6, 0.12] });
         else if (m.prop === 'snack') drawMainMesh(snackMesh, modelMat, { highlight: hl, mat: [0.22, 0.15, 0.6, 0.65] });
       } else if (m.type === 'chair') {
         M4.fromTRS(modelMat, m.x, 0, m.z, m.angle, 1, 1, 1, m.tiltX, m.tiltZ);
-        drawMainMesh(chairParts.seat, modelMat, { highlight: hl, mat: [0.32, 0.0, 0.7, 0.56] });
-        drawMainMesh(chairParts.back, modelMat, { tex: texChairBack, highlight: hl, mat: [0.32, 0.0, 0.7, 0.56], bump: 0.14 });
-        drawMainMesh(chairParts.metal, modelMat, { highlight: hl, mat: [0.30, 0.65, 0.7, 0.72] });
+        drawMainMesh(chairParts.seat, modelMat, { highlight: hl, mat: [0.34, 0.0, 0.7, 0.50] });
+        drawMainMesh(chairParts.back, modelMat, { tex: texChairBack, highlight: hl, mat: [0.34, 0.0, 0.7, 0.50], bump: 0.14 });
+        drawMainMesh(chairParts.metal, modelMat, { highlight: hl, mat: [0.30, 0.75, 0.7, 0.85] });
       } else if (m.type === 'lectern') {
         M4.fromTRS(modelMat, m.x, 0, m.z, m.angle, 1, 1, 1, m.tiltX, m.tiltZ);
         drawMainMesh(lecternMesh, modelMat, { highlight: hl, mat: [0.34, 0.2, 0.7, 0.48] });
