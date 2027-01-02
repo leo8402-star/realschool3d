@@ -27,7 +27,7 @@
       border: 0;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.30s ease-out;
+      transition: opacity 0.40s ease-in-out;
       will-change: opacity;
       z-index: 1;
     }
@@ -44,16 +44,12 @@
       z-index: 3;
     }
 
-    /* Ultra-subtle doorway light adaptation (no harsh flash) */
+    /* Threshold veil disabled for pure color-matched seamless crossfade */
     #threshold-veil {
       position: fixed; inset: 0; z-index: 40;
       pointer-events: none;
       opacity: 0;
-      background: radial-gradient(circle at 50% 50%, rgba(255, 253, 245, 0.08) 0%, rgba(226, 240, 252, 0.03) 65%, transparent 100%);
-      transition: opacity 0.18s ease-out;
-    }
-    #threshold-veil.flash {
-      opacity: 1;
+      display: none;
     }
 
     /* Transition Toast Banner */
@@ -114,8 +110,8 @@
 </head>
 <body>
   <div id="stage">
-    <iframe id="classroomFrame" class="scene-frame active" src="classroom.html?v=20" title="교실 3D"></iframe>
-    <iframe id="hallwayFrame" class="scene-frame" src="hallway.html?v=19" title="학교 복도 3D"></iframe>
+    <iframe id="classroomFrame" class="scene-frame active" src="classroom.html?v=21" title="교실 3D"></iframe>
+    <iframe id="hallwayFrame" class="scene-frame" src="hallway.html?v=20" title="학교 복도 3D"></iframe>
   </div>
 
   <div id="threshold-veil"></div>

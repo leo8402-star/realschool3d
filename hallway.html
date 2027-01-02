@@ -301,7 +301,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     scene.fog = new THREE.Fog(0xdce8f4, 44, 115);
 
     const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.08, 150);
-    const EYE_HEIGHT = 1.60;
+    const EYE_HEIGHT = 1.48;
     camera.position.set(0, EYE_HEIGHT, -2.0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -579,7 +579,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
 
     const ENV_MAPS = {
-      day: buildHallwayEnvMap(0xe8f4ff, 0xf8fafc, 0x8a8c88),
+      day: buildHallwayEnvMap(0xf2f0e8, 0xfaf7f0, 0x9b8970),
       sunset: buildHallwayEnvMap(0xffcca0, 0xf5ece4, 0x7c726a),
       evening: buildHallwayEnvMap(0x283a56, 0xedf2f7, 0x5c6066)
     };
@@ -3606,21 +3606,21 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       scene.environment = ENV_MAPS[mood];
 
       if (mood === 'day') {
-        scene.background.set(0xd2e2f0);
-        scene.fog.color.set(0xdce8f4);
+        scene.background.set(0xdde6ee);
+        scene.fog.color.set(0xe4e9ee);
         skyPhotoMats.forEach(m => m.color.set(0xffffff));
-        hemiLight.color.set(0xf6faff); hemiLight.groundColor.set(0x828c99); hemiLight.intensity = 0.72;
-        sunLight.color.set(0xfff6e6); sunLight.intensity = 1.45;
-        fillLight.intensity = 0.34;
-        matCeiling.emissiveIntensity = 0.28;
-        matCeilingSub.emissiveIntensity = 0.28;
-        matCeilBeam.emissiveIntensity = 0.16;
-        matSunPatch.color.set(0xfffdf2); matSunPatch.opacity = 0.48;
-        matSunbeam.color.set(0xfff8e6); matSunbeam.opacity = 0.24;
+        hemiLight.color.set(0xfffcf5); hemiLight.groundColor.set(0x9e8b74); hemiLight.intensity = 0.68;
+        sunLight.color.set(0xfff4de); sunLight.intensity = 1.50;
+        fillLight.intensity = 0.28;
+        matCeiling.emissiveIntensity = 0.22;
+        matCeilingSub.emissiveIntensity = 0.22;
+        matCeilBeam.emissiveIntensity = 0.14;
+        matSunPatch.color.set(0xfffcf0); matSunPatch.opacity = 0.44;
+        matSunbeam.color.set(0xfff6e0); matSunbeam.opacity = 0.20;
         sunbeamMeshes.forEach(b => { b.visible = true; });
-        ceilingPointLights.forEach(l => { l.intensity = 0.48; l.color.set(0xf8fbff); });
+        ceilingPointLights.forEach(l => { l.intensity = 0.46; l.color.set(0xf4f8ff); });
         currentExposure = 1.08;
-        currentBloomStrength = 0.26;
+        currentBloomStrength = 0.20;
       } else if (mood === 'sunset') {
         scene.background.set(0xf2b58b);
         scene.fog.color.set(0xe8c7b0);
