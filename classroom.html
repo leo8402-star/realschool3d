@@ -842,12 +842,16 @@
   gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  // Offscreen Scene FBO (Color + Depth Texture for SSAO & Bloom!)
+  // Offscreen Scene FBO (4x WebGL2 Hardware MSAA Render FBO -> Resolve Color + Depth Texture for SSAO & Bloom!)
   let sceneFBO = null, sceneColorTex = null, sceneDepthTex = null, fboW = 0, fboH = 0;
+  let msaaFBO = null, msaaColorRB = null, msaaDepthRB = null;
+  const msaaSamples = isSoftGPU ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0);
   function ensureSceneFBO(w, h) {
     if (fboW === w && fboH === h && sceneFBO) return;
     fboW = w; fboH = h;
     if (sceneFBO) { gl.deleteFramebuffer(sceneFBO); gl.deleteTexture(sceneColorTex); gl.deleteTexture(sceneDepthTex); }
+    if (msaaFBO) { gl.deleteFramebuffer(msaaFBO); gl.deleteRenderbuffer(msaaColorRB); gl.deleteRenderbuffer(msaaDepthRB); msaaFBO = null; }
+
     sceneColorTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, sceneColorTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -868,6 +872,27 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneColorTex, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sceneDepthTex, 0);
+
+    // 4x Hardware MSAA FBO for razor-straight anti-aliased desk edges, chair legs & window frames!
+    if (msaaSamples >= 2) {
+      msaaColorRB = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, msaaColorRB);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msaaSamples, gl.RGBA8, w, h);
+
+      msaaDepthRB = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, msaaDepthRB);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msaaSamples, gl.DEPTH_COMPONENT24, w, h);
+
+      msaaFBO = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, msaaFBO);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, msaaColorRB);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, msaaDepthRB);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.deleteFramebuffer(msaaFBO); gl.deleteRenderbuffer(msaaColorRB); gl.deleteRenderbuffer(msaaDepthRB);
+        msaaFBO = null; msaaColorRB = null; msaaDepthRB = null;
+      }
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -5160,6 +5185,14 @@
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     }
     gl.depthMask(true);
+
+    // Hardware-resolve 4x MSAA FBO -> sceneFBO (color + depth) before post-processing
+    if (msaaFBO) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msaaFBO);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, sceneFBO);
+      gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    }
 
     // PASS 3: Fullscreen SSAO + Soft Bloom + ACES Filmic Post-Processing
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
