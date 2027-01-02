@@ -431,17 +431,31 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           vec3 c0 = texture2D(uColor, vUv).rgb;
           float d0 = linDepth(vUv);
 
-          // 1. Lightweight 4-tap Contrast-Adaptive Sharpening (CAS, 1px L1-cache hits — crisp textures & edges!)
+          // 1. Directional FXAA-Lite Anti-Moiré + Gentle Anti-Ringing Sharpen (zero extra fetches — kills ceiling/floor/mullion shimmer!)
           vec3 cN = texture2D(uColor, vUv + vec2(0.0, uTexel.y)).rgb;
           vec3 cS = texture2D(uColor, vUv - vec2(0.0, uTexel.y)).rgb;
           vec3 cE = texture2D(uColor, vUv + vec2(uTexel.x, 0.0)).rgb;
           vec3 cW = texture2D(uColor, vUv - vec2(uTexel.x, 0.0)).rgb;
-          vec3 mn = min(c0, min(min(cN, cS), min(cE, cW)));
-          vec3 mx = max(c0, max(max(cN, cS), max(cE, cW)));
-          // Adaptive weight avoids ringing/halos on high-contrast silhouette edges
-          vec3 amp = clamp(min(mn, 2.0 - mx) / max(mx, vec3(0.001)), 0.0, 1.0);
-          vec3 wSharp = -0.145 * sqrt(amp);
-          vec3 col = clamp((c0 + (cN + cS + cE + cW) * wSharp) / (1.0 + 4.0 * wSharp), 0.0, 4.0);
+          vec3 lumaW = vec3(0.299, 0.587, 0.114);
+          float l0 = dot(c0, lumaW);
+          float lN = dot(cN, lumaW), lS = dot(cS, lumaW), lE = dot(cE, lumaW), lW = dot(cW, lumaW);
+          float lRange = max(l0, max(max(lN, lS), max(lE, lW))) - min(l0, min(min(lN, lS), min(lE, lW)));
+          vec3 localAvg = (cN + cS + cE + cW) * 0.25;
+          float subpix = abs((lN + lS + lE + lW) * 0.25 - l0) / max(lRange, 0.001);
+          vec3 col = c0;
+          if (lRange > 0.045) {
+            float edgeH = abs(lN - lS);
+            float edgeV = abs(lE - lW);
+            vec3 alongEdge = (edgeH >= edgeV) ? (cE + cW) * 0.5 : (cN + cS) * 0.5;
+            float aaAmt = smoothstep(0.24, 0.76, subpix) * 0.62;
+            col = mix(c0, mix(alongEdge, localAvg, 0.35), aaAmt);
+          } else {
+            vec3 mn = min(c0, min(min(cN, cS), min(cE, cW)));
+            vec3 mx = max(c0, max(max(cN, cS), max(cE, cW)));
+            vec3 amp = clamp(min(mn, 2.0 - mx) / max(mx, vec3(0.001)), 0.0, 1.0);
+            vec3 wSharp = -0.075 * sqrt(amp);
+            col = clamp((c0 + (cN + cS + cE + cW) * wSharp) / (1.0 + 4.0 * wSharp), 0.0, 4.0);
+          }
 
           // 2. Fast Symmetric-Pair Concavity SSAO (zero dark artifacts on flat tilted floors/walls, crisp corner depth!)
           float ao = 1.0;
@@ -1581,14 +1595,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     const matFloor = new THREE.MeshStandardMaterial({
       map: mainTerrazzo.map, roughnessMap: mainTerrazzo.roughMap,
-      normalMap: mainTerrazzo.normalMap, normalScale: new THREE.Vector2(0.58, 0.58),
+      normalMap: mainTerrazzo.normalMap, normalScale: new THREE.Vector2(0.34, 0.34),
       roughness: 0.36, metalness: 0.06, envMapIntensity: 1.05
     });
     attachPlanarFloorReflection(matFloor);
 
     const matFloorSub = new THREE.MeshStandardMaterial({
       map: subTerrazzo.map, roughnessMap: subTerrazzo.roughMap,
-      normalMap: subTerrazzo.normalMap, normalScale: new THREE.Vector2(0.58, 0.58),
+      normalMap: subTerrazzo.normalMap, normalScale: new THREE.Vector2(0.34, 0.34),
       roughness: 0.36, metalness: 0.06, envMapIntensity: 1.05
     });
     attachPlanarFloorReflection(matFloorSub);
@@ -1596,17 +1610,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // Rich tactile Korean school rolled-plaster painted walls (matte finish contrasting with floor & brushed steel)
     const matWallWhite = new THREE.MeshStandardMaterial({
       map: wallWhitePBR.map, roughnessMap: wallWhitePBR.roughMap,
-      normalMap: wallWhitePBR.normalMap, normalScale: new THREE.Vector2(0.88, 0.88),
+      normalMap: wallWhitePBR.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.90, metalness: 0.0, envMapIntensity: 0.35
     });
     const matWallMint = new THREE.MeshStandardMaterial({
       map: wallMintPBR.map, roughnessMap: wallMintPBR.roughMap,
-      normalMap: wallMintPBR.normalMap, normalScale: new THREE.Vector2(0.95, 0.95),
+      normalMap: wallMintPBR.normalMap, normalScale: new THREE.Vector2(0.58, 0.58),
       roughness: 0.85, metalness: 0.0, envMapIntensity: 0.38
     });
     const matWallYellow = new THREE.MeshStandardMaterial({
       map: wallYellowPBR.map, roughnessMap: wallYellowPBR.roughMap,
-      normalMap: wallYellowPBR.normalMap, normalScale: new THREE.Vector2(0.92, 0.92),
+      normalMap: wallYellowPBR.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.85, metalness: 0.0, envMapIntensity: 0.38
     });
     const matWallRoomSide = new THREE.MeshStandardMaterial({
@@ -1617,11 +1631,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     });
     // Authentic white acoustic ceiling tiles (텍스 타일) for main corridor + sub corridor
     const matCeiling = new THREE.MeshStandardMaterial({
-      map: ceilTileMainPBR.map, normalMap: ceilTileMainPBR.normalMap, normalScale: new THREE.Vector2(0.68, 0.68),
+      map: ceilTileMainPBR.map, normalMap: ceilTileMainPBR.normalMap, normalScale: new THREE.Vector2(0.32, 0.32),
       color: 0xffffff, emissive: 0xeef3f8, emissiveIntensity: 0.10, roughness: 0.92, envMapIntensity: 0.30
     });
     const matCeilingSub = new THREE.MeshStandardMaterial({
-      map: ceilTileSubPBR.map, normalMap: ceilTileSubPBR.normalMap, normalScale: new THREE.Vector2(0.68, 0.68),
+      map: ceilTileSubPBR.map, normalMap: ceilTileSubPBR.normalMap, normalScale: new THREE.Vector2(0.32, 0.32),
       color: 0xffffff, emissive: 0xeef3f8, emissiveIntensity: 0.10, roughness: 0.92, envMapIntensity: 0.30
     });
     const matCeilBeam = new THREE.MeshStandardMaterial({
